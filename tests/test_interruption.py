@@ -168,10 +168,11 @@ def test_kill_between_trash_confirmation_and_original_removal_loses_nothing(
     # is now partial.
     [archived] = list(trash_dir.glob("*.tar.gz"))
     with tarfile.open(archived, mode="r:gz") as tar:
-        names = {Path(member.name).name for member in tar.getmembers() if member.isreg()}
-        assert names == {"a.txt", "b.txt"}
+        expected = {"a.txt": "A" * 4096, "b.txt": "B" * 4096}
+        contents: dict[str, str] = {}
         for member in tar.getmembers():
-            if member.isreg() and Path(member.name).name == "a.txt":
+            if member.isreg():
                 extracted = tar.extractfile(member)
                 assert extracted is not None
-                assert extracted.read().decode("utf-8") == "A" * 4096
+                contents[Path(member.name).name] = extracted.read().decode("utf-8")
+        assert contents == expected
