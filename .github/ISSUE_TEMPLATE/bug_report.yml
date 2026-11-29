@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for taking the time to report a problem.
-        **Do not report security issues here** — see [SECURITY.md](https://github.com/smurftyy/devklean/blob/main/SECURITY.md) for private reporting.
+        **Do not report security issues here** — see the [security policy](https://github.com/smurftyy/devklean/security/policy) for private reporting.
   - type: input
     id: version
     attributes:
