@@ -1,4 +1,8 @@
 version: 2
+
+# Minor and patch updates are grouped into one PR per ecosystem. Major
+# updates are not matched by any group, so Dependabot opens them as
+# individual PRs that can be reviewed and migrated one at a time.
 updates:
   # GitHub Actions used in .github/workflows
   - package-ecosystem: "github-actions"
@@ -11,6 +15,9 @@ updates:
       github-actions:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   # Python package dependencies declared in pyproject.toml
   - package-ecosystem: "pip"
@@ -23,6 +30,9 @@ updates:
       python:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   # Landing page (web/)
   - package-ecosystem: "npm"
@@ -35,3 +45,6 @@ updates:
       web:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
