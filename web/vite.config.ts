@@ -8,7 +8,7 @@ import {
   buildSoftwareJsonLd,
   isPreviewDeployment,
   resolveSiteOrigin,
-} from './site.config';
+} from './site.config.ts';
 
 function siteMetadataPlugin(siteOrigin: string, isPreview: boolean): Plugin {
   const robotsMeta = isPreview
@@ -52,7 +52,7 @@ function siteMetadataPlugin(siteOrigin: string, isPreview: boolean): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const fileEnv = loadEnv(mode, __dirname, '');
+  const fileEnv = loadEnv(mode, import.meta.dirname, '');
   const mergedEnv: Record<string, string | undefined> = {
     ...fileEnv,
     ...process.env,
@@ -64,7 +64,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), siteMetadataPlugin(siteOrigin, isPreview)],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

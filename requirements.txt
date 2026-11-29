@@ -4,5 +4,5 @@
 #
 #    pip-compile --output-file=requirements.txt pyproject.toml
 #
-send2trash==2.1.0
+send2trash==2.2.0
     # via devklean (pyproject.toml)

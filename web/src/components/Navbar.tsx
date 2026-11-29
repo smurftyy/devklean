@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Github, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import { GithubIcon } from './GithubIcon';
 import { DOCS_URL, REPO_URL } from '../data';
 import DevKleanBrand from './DevKleanBrand';
 
@@ -50,7 +51,7 @@ export default function Navbar() {
             rel="noopener noreferrer"
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] px-2.5 font-sans text-[14px] text-[#F5F5F5] transition-colors hover:bg-[#242424]"
           >
-            <Github className="h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />
+            <GithubIcon className="h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />
             <span className="hidden sm:inline">View on GitHub</span><span className="sm:hidden">GitHub</span>
             <span className="ml-1 text-[#ADADAD]" aria-hidden="true">
               ↗

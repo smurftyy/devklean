@@ -1,0 +1,36 @@
+name: Feature request
+description: Propose a new capability or a change to existing behaviour.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For open-ended ideas or questions, consider starting a [Discussion](https://github.com/smurftyy/devklean/discussions) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what makes it difficult today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: How should devklean behave? Include example commands and output where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety
+      description: devklean moves files to the system trash and refuses protected paths. Proposals must preserve these guarantees.
+      options:
+        - label: This proposal does not introduce permanent deletion or bypass existing safety checks, or it explains why and how that risk is controlled.
+          required: true

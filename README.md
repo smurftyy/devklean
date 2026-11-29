@@ -300,7 +300,12 @@ Run `devklean doctor` to detect and remove corrupt metadata records.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and PRs are welcome.
+See [CONTRIBUTING.md](CONTRIBUTING.md) — pull requests target the `dev` branch.
+Bug reports and PRs are welcome; [`good first issue`](https://github.com/smurftyy/devklean/labels/good%20first%20issue)
+is a good place to start. Questions and ideas go in [Discussions](https://github.com/smurftyy/devklean/discussions).
+
+This project follows a [Code of Conduct](CODE_OF_CONDUCT.md). To report a security
+issue, see [SECURITY.md](SECURITY.md).
 
 ## License
 
