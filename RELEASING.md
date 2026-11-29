@@ -29,17 +29,28 @@ All four green? Proceed.
 
 ## Cutting a release
 
-1. **Bump the version** in `src/devklean/_version.py` (follow
-   [SemVer](https://semver.org/): patch for fixes, minor for features, major for
-   breaking changes).
-2. **Update the changelog**: move items from `## [Unreleased]` into a new
-   `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md`, and refresh the compare
-   links at the bottom.
-3. **Commit**: `git commit -am "release: vX.Y.Z"`.
-4. **Tag and push**:
+Development happens on `dev`; `main` only receives releases. A release is
+prepared on `dev`, promoted to `main`, and tagged on `main`.
+
+1. **Prepare the release on `dev`** in a `release/vX.Y.Z` branch opened as a PR
+   into `dev`:
+   - Bump the version in `src/devklean/_version.py` (follow
+     [SemVer](https://semver.org/): patch for fixes, minor for features, major
+     for breaking changes).
+   - Move items from `## [Unreleased]` into a new `## [X.Y.Z] - YYYY-MM-DD`
+     section in `CHANGELOG.md`, leave an empty `## [Unreleased]` heading above
+     it, and refresh the compare links at the bottom.
+   - Merge once CI is green.
+2. **Promote to `main`**: open a PR from `dev` into `main` titled
+   `release: vX.Y.Z` and merge it with a **merge commit** (not squash), so
+   `main` and `dev` keep a shared history.
+3. **Tag `main`**, either from the GitHub UI (**Releases → Draft a new
+   release**, create tag `vX.Y.Z` targeting `main`, paste the changelog section
+   as the release notes) or locally:
    ```bash
+   git checkout main && git pull
    git tag vX.Y.Z
-   git push origin main --tags
+   git push origin vX.Y.Z
    ```
 
 Pushing a `v*.*.*` tag triggers `.github/workflows/release.yml`, which builds the
@@ -65,4 +76,4 @@ method (remove the `id-token` permission, uncomment the `password:` line).
 
 - Verify the new version appears on PyPI and `pipx install devklean` works.
 - Confirm the GitHub release/tag looks right.
-- Open a fresh `## [Unreleased]` section in `CHANGELOG.md` for the next cycle.
+- `main` will be one merge commit ahead of `dev`; that is expected and needs no action.
