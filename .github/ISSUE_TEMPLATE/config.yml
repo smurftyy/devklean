@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/smurftyy/devklean/discussions
+    about: Ask questions and discuss ideas before opening an issue.
+  - name: Report a security vulnerability
+    url: https://github.com/smurftyy/devklean/security/advisories/new
+    about: Report security issues privately. Do not open a public issue.

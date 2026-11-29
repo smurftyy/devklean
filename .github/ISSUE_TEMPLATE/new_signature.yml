@@ -1,0 +1,50 @@
+name: New artifact type
+description: Ask devklean to recognise another regenerable directory (build output, cache, dependency folder).
+labels: ["enhancement", "signatures"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        devklean only recognises directories whose contents are fully regenerable. Please link official documentation for the tool that creates the directory.
+  - type: input
+    id: dir_name
+    attributes:
+      label: Directory name
+      placeholder: ".pytest_cache"
+    validations:
+      required: true
+  - type: input
+    id: ecosystem
+    attributes:
+      label: Ecosystem / tool
+      placeholder: "Python (pytest)"
+    validations:
+      required: true
+  - type: input
+    id: regenerate
+    attributes:
+      label: How to regenerate it
+      description: The command that recreates the directory.
+      placeholder: "Run the test suite again (pytest)"
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Official documentation link
+    validations:
+      required: true
+  - type: textarea
+    id: ambiguity
+    attributes:
+      label: Could this name be used by anything else?
+      description: Names such as `build` or `target` are shared by several tools. Note any collisions you are aware of.
+    validations:
+      required: false
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to open a pull request for this.
+          required: false
