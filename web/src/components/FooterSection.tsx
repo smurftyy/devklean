@@ -1,5 +1,5 @@
 import React from 'react';
-import { Github } from 'lucide-react';
+import { GithubIcon } from './GithubIcon';
 import { DOCS_URL, ISSUES_URL, LICENSE_URL, REPO_URL } from '../data';
 import DevKleanBrand from './DevKleanBrand';
 import InstallCopyButton from './InstallCopyButton';
@@ -37,7 +37,7 @@ export default function FooterSection() {
               rel="noopener noreferrer"
               className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-[13px] text-[#ADADAD] transition-colors hover:text-[#F5F5F5]"
             >
-              <Github className="h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />
+              <GithubIcon className="h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />
               GitHub
             </a>
             <a
