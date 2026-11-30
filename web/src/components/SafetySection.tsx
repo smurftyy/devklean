@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, History, Minus, Plus, RotateCcw, Terminal, Trash2, X } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
+import CleanupGuide from './CleanupGuide';
 
 interface SafetyPoint {
   id: string;
@@ -14,7 +15,7 @@ const SAFETY_POINTS: SafetyPoint[] = [
   {
     id: 'trash',
     icon: <Trash2 className="h-[18px] w-[18px] shrink-0 text-[#F5F5F5]" strokeWidth={1.5} aria-hidden="true" />,
-    title: 'Move selected artifacts to system trash.',
+    title: 'Everything goes to the trash first.',
     plainSummary:
       'Cleaned folders are moved to your operating system’s Trash or Recycle Bin instead of being erased outright. Disk space is freed when you empty your trash, and recovery depends on your OS trash holding the item.',
     technicalDetail:
@@ -23,7 +24,7 @@ const SAFETY_POINTS: SafetyPoint[] = [
   {
     id: 'confirm',
     icon: <Terminal className="h-[18px] w-[18px] shrink-0 text-[#F5F5F5]" strokeWidth={1.5} aria-hidden="true" />,
-    title: 'Confirm large cleanups.',
+    title: 'Big cleanups need you to type DELETE.',
     plainSummary:
       'With default settings, DevKlean asks before moving artifacts and requires typing DELETE when the batch reaches 1 GiB. Review the listed batch before confirming.',
     technicalDetail:
@@ -32,7 +33,7 @@ const SAFETY_POINTS: SafetyPoint[] = [
   {
     id: 'history',
     icon: <History className="h-[18px] w-[18px] shrink-0 text-[#F5F5F5]" strokeWidth={1.5} aria-hidden="true" />,
-    title: 'Review cleanup history and recovery guidance.',
+    title: 'There’s a record of what moved.',
     plainSummary:
       'Past cleanups are recorded locally so you can check what was moved and when, along with plain instructions for restoring items from your system trash.',
     technicalDetail:
@@ -110,10 +111,10 @@ export default function SafetySection() {
           {/* Narrow heading column */}
           <div className="lg:col-span-4">
             <h2 className="font-sans text-[32px] font-medium leading-[1.1] tracking-[-0.025em] text-[#F5F5F5] md:text-[42px]">
-              Cleanup with a safety net.
+              Nothing gets rm -rf’d.
             </h2>
             <p className="mt-4 font-sans text-[16px] leading-[1.6] text-[#ADADAD]">
-              Plain, reversible defaults and explicit confirmation before folders leave your workspace.
+              Cleaned folders go to your system trash, big cleanups make you type DELETE, and there’s a log of what moved.
             </p>
           </div>
 
@@ -291,6 +292,7 @@ export default function SafetySection() {
             </div>
           </div>
         </div>
+        <CleanupGuide />
       </div>
     </section>
   );
