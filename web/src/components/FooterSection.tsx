@@ -12,7 +12,7 @@ export default function FooterSection() {
       <div className="mx-auto max-w-[1200px] px-5 py-14 md:px-6 md:py-20 lg:px-8">
         <div className="flex flex-col items-center text-center">
           <h2 className="max-w-[680px] font-sans text-[34px] font-medium leading-[1.08] tracking-[-0.03em] text-[#F5F5F5] md:text-[52px]">
-            Make room for what you’re building.
+            Go see what’s in ~/projects.
           </h2>
           <div className="mt-8 w-full max-w-[350px] sm:w-auto sm:max-w-none">
             <InstallCopyButton className="w-full sm:w-auto sm:min-w-[272px]" />

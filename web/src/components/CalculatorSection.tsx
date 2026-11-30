@@ -39,7 +39,7 @@ export default function CalculatorSection() {
       <div className="mx-auto max-w-[1200px] px-5 md:px-6 lg:px-8">
         <div className="mb-10 max-w-xl">
           <h2 className="font-sans text-[32px] font-medium leading-[1.1] tracking-[-0.025em] text-[#F5F5F5] md:text-[42px]">
-            How much space could artifacts occupy?
+            How much are you carrying around?
           </h2>
           <p className="mt-3 font-sans text-[16px] leading-[1.6] text-[#ADADAD]">
             Estimate your artifact footprint by directory type. A Next.js project can have both a dependency directory and a build directory; count each in its own row.
@@ -121,7 +121,7 @@ export default function CalculatorSection() {
               </div>
 
               <div className="mt-6">
-                <a href="#install" className="mb-3 inline-flex min-h-[44px] items-center text-[14px] font-medium text-[#F5F5F5] underline underline-offset-4">Install and scan your actual projects →</a>
+                <a href="#install" className="mb-3 inline-flex min-h-[44px] items-center text-[14px] font-medium text-[#F5F5F5] underline underline-offset-4">Get your real number with devklean scan →</a>
                 <p className="mb-4 text-[13px] leading-relaxed text-[#ADADAD]">Standard cleanup moves artifacts to trash. Emptying the trash frees disk space.</p>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#333333] pt-3">
                   <button
