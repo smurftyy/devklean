@@ -15,7 +15,7 @@ export default function FaqSection() {
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="lg:col-span-4">
             <h2 className="font-sans text-[32px] font-medium leading-[1.1] tracking-[-0.025em] text-[#F5F5F5] md:text-[42px]">
-              Frequently asked.
+              Before you run it.
             </h2>
           </div>
 

@@ -195,7 +195,7 @@ export default function CommandWalkthrough() {
             It knows what every folder is.
           </h2>
           <p className="mt-3 font-sans text-[16px] leading-[1.6] text-[#ADADAD]">
-            Dependencies, virtual environments, build output: DevKlean tells you what created each one, how to rebuild it, and how risky it is to remove. These three commands are read-only, and this sample workspace touches nothing on your machine.
+            Every result says what made the folder and the command that brings it back. Low risk means the only cost of deleting it is a reinstall. These commands only read, and the sample below isn't connected to your machine.
           </p>
         </div>
 

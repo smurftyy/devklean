@@ -14,26 +14,26 @@ export default function HeroSection() {
       <div className="hero-workbench" aria-hidden="true" />
       <div className="hero-content">
         <div className="hero-copy">
-          <p className="hero-eyebrow"><span />A cleanup CLI for developers</p>
+          <p className="hero-eyebrow"><span />For anyone with a ~/projects folder</p>
           <h1 id="hero-title">
-            <span className="hero-title-line"><span>Your projects</span></span>{' '}
-            <span className="hero-title-line"><span>leave things</span></span>{' '}
-            <span className="hero-title-line hero-title-line--muted"><span>behind.</span></span>
+            <span className="hero-title-line"><span>That old</span></span>{' '}
+            <span className="hero-title-line"><span>node_modules</span></span>{' '}
+            <span className="hero-title-line hero-title-line--muted"><span>is still there.</span></span>
           </h1>
           <p className="hero-description">
-            Dependencies, caches, build files. They add up.
-            DevKlean recognises each one, tells you how to rebuild it,
-            and moves only what you choose to your system trash.
+            So is the .venv you made for one notebook, and the .next folder
+            from a build you never shipped. DevKlean finds them, tells you how
+            to get each one back, and moves the ones you pick to your trash.
           </p>
           <div id="install" className="hero-install">
-            <p className="hero-install__label">Start locally. Inspect first.</p>
+            <p className="hero-install__label">Scanning changes nothing, so try it on a real folder.</p>
             <InstallCopyButton className="hero-install__button w-full sm:w-auto" />
             <div className="hero-install__meta">
               <span>Python 3.8+</span><span aria-hidden="true">/</span><span>macOS · Linux · Windows</span>
             </div>
             <InstallHelp />
           </div>
-          <a className="hero-explore" href="#walkthrough">Explore the workflow <ArrowDown size={15} aria-hidden="true" /></a>
+          <a className="hero-explore" href="#walkthrough">See what a scan looks like <ArrowDown size={15} aria-hidden="true" /></a>
         </div>
       </div>
       <HeroWorkspace />
@@ -43,7 +43,7 @@ export default function HeroSection() {
       </div>
       <div className="hero-process">
         <div className="hero-process__inner">
-          <p className="hero-process__intro">YOUR WORKSPACE. YOUR CALL.</p>
+          <p className="hero-process__intro">HOW A CLEANUP GOES</p>
           <ol aria-label="Cleanup workflow">
             <li><span>01</span>Inspect<ArrowRight className="hero-process__arrow" size={14} aria-hidden="true" /></li>
             <li><span>02</span>Review<ArrowRight className="hero-process__arrow" size={14} aria-hidden="true" /></li>

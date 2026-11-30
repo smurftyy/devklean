@@ -6,8 +6,8 @@ export default function CleanupGuide() {
   return (
     <div id="cleanup" className="mt-10 scroll-mt-24 border-t border-[#333333] pt-8">
       <div className="mb-6 max-w-2xl">
-        <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ADADAD]">How a cleanup runs</p>
-        <h3 className="mt-2 text-[24px] font-medium tracking-[-0.02em]">Preview, confirm, review.</h3>
+        <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#ADADAD]">The actual commands</p>
+        <h3 className="mt-2 text-[24px] font-medium tracking-[-0.02em]">Dry run first, then the real thing.</h3>
         <p className="mt-2 text-[14px] leading-relaxed text-[#ADADAD]">The same three commands on macOS, Linux and Windows. Replace <code className="font-mono text-[#F5F5F5]">./my-project</code> with your project folder.</p>
       </div>
       <ol className="grid gap-6 lg:grid-cols-3 lg:gap-8">
