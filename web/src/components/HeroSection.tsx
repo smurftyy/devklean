@@ -22,8 +22,8 @@ export default function HeroSection() {
           </h1>
           <p className="hero-description">
             Dependencies, caches, build files. They add up.
-            DevKlean helps you inspect what can be regenerated,
-            then deliberately move artifacts to your system trash.
+            DevKlean recognises each one, tells you how to rebuild it,
+            and moves only what you choose to your system trash.
           </p>
           <div id="install" className="hero-install">
             <p className="hero-install__label">Start locally. Inspect first.</p>

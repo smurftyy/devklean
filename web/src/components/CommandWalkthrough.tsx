@@ -15,7 +15,6 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { WORKSPACE_ARTIFACTS, formatSize } from '../data';
 import { WorkspaceArtifact } from '../types';
-import CleanupGuide from './CleanupGuide';
 
 type TabId = 'scan' | 'analyze' | 'explain';
 
@@ -44,6 +43,19 @@ const TABS: {
     command: 'devklean explain',
   },
 ];
+
+// One-line summary shown under each scan row so the recognition is visible
+// without switching tabs. Values mirror the signature registry wording.
+const SCAN_SUMMARY: Record<string, { what: string; rebuild: string }> = {
+  node_modules: { what: 'Node.js dependencies', rebuild: 'npm install' },
+  venv: { what: 'Python virtual environment', rebuild: 'pip install -r requirements.txt' },
+  next: { what: 'Next.js build output', rebuild: 'next build' },
+  dist: { what: 'Build output', rebuild: 'npm run build' },
+};
+
+function scanSummary(item: WorkspaceArtifact): { what: string; rebuild: string } {
+  return SCAN_SUMMARY[item.id] ?? { what: item.ecosystem, rebuild: item.regenerateCommand };
+}
 
 function whatItIsLabel(item: WorkspaceArtifact): string {
   switch (item.id) {
@@ -180,10 +192,10 @@ export default function CommandWalkthrough() {
       <div className="mx-auto max-w-[1200px] px-5 md:px-6 lg:px-8">
         <div className="mb-10 max-w-2xl">
           <h2 className="font-sans text-[32px] font-medium leading-[1.1] tracking-[-0.025em] text-[#F5F5F5] md:text-[42px]">
-            See what’s there. Decide what goes.
+            It knows what every folder is.
           </h2>
           <p className="mt-3 font-sans text-[16px] leading-[1.6] text-[#ADADAD]">
-            Start with three read-only commands, then preview and confirm a cleanup. Explore this sample workspace; nothing here touches your files.
+            Dependencies, virtual environments, build output: DevKlean tells you what created each one, how to rebuild it, and how risky it is to remove. These three commands are read-only, and this sample workspace touches nothing on your machine.
           </p>
         </div>
 
@@ -320,8 +332,20 @@ export default function CommandWalkthrough() {
                             {formatSize(item.sizeMB)}
                           </span>
                         </div>
-                        <div className="min-w-0 [overflow-wrap:anywhere] font-mono text-[13px] text-[#CECECE] sm:col-span-6">
-                          {item.path}
+                        <div className="min-w-0 sm:col-span-6">
+                          <div className="[overflow-wrap:anywhere] font-mono text-[13px] text-[#CECECE]">
+                            {item.path}
+                          </div>
+                          <div className="mt-1 font-sans text-[13px] leading-[1.5] text-[#ADADAD]">
+                            {scanSummary(item).what}
+                            <span aria-hidden="true"> · </span>
+                            <span className="sr-only">, </span>
+                            rebuild with{' '}
+                            <code className="font-mono text-[12px] text-[#F5F5F5]">{scanSummary(item).rebuild}</code>
+                            <span aria-hidden="true"> · </span>
+                            <span className="sr-only">, </span>
+                            {item.risk} risk
+                          </div>
                         </div>
                         <div className="hidden text-right font-mono text-[13px] tabular-nums text-[#F5F5F5] sm:col-span-2 sm:block sm:text-[14px]">
                           {formatSize(item.sizeMB)}
@@ -552,7 +576,6 @@ export default function CommandWalkthrough() {
             </motion.div>
           </AnimatePresence>
         </div>
-        <CleanupGuide />
       </div>
     </section>
   );

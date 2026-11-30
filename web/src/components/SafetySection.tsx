@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, History, Minus, Plus, RotateCcw, Terminal, Trash2, X } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
+import CleanupGuide from './CleanupGuide';
 
 interface SafetyPoint {
   id: string;
@@ -113,7 +114,7 @@ export default function SafetySection() {
               Cleanup with a safety net.
             </h2>
             <p className="mt-4 font-sans text-[16px] leading-[1.6] text-[#ADADAD]">
-              Plain, reversible defaults and explicit confirmation before folders leave your workspace.
+              Nothing is erased outright. Preview first, confirm explicitly, and cleaned folders go to your system trash.
             </p>
           </div>
 
@@ -291,6 +292,7 @@ export default function SafetySection() {
             </div>
           </div>
         </div>
+        <CleanupGuide />
       </div>
     </section>
   );
