@@ -95,8 +95,13 @@ class TextRenderer:
         word = "directory" if deleted == 1 else "directories"
         self._println()
         self._console.success(
-            c.paint(f"Cleaned {deleted} {word}, freed ~{format_size(result.total_size)}.", "bold")
+            c.paint(
+                f"Moved {deleted} {word} (~{format_size(result.total_size)}) to the trash.",
+                "bold",
+            )
         )
+        if deleted:
+            self._println("  Empty the trash to get the disk space back.")
         if result.partial_count:
             self._console.warning(
                 f"{result.partial_count} partial: archive in trash, original still on disk."

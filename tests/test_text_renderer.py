@@ -29,6 +29,27 @@ def test_deletion_result_has_no_ansi_when_piped_and_uses_symbols() -> None:
     assert "✓" in out
 
 
+def test_deletion_result_says_moved_to_trash_not_freed() -> None:
+    renderer, stream = _piped_renderer()
+    result = DeleteResult(deleted=("/p/nm", "/p/venv"), failed=(), total_size=2048)
+    renderer.deletion_result(result)
+    out = stream.getvalue()
+    assert "Moved 2 directories (~2.0 KB) to the trash." in out
+    assert "Empty the trash to get the disk space back." in out
+    assert "freed" not in out
+
+
+def test_deletion_result_omits_trash_hint_when_nothing_moved() -> None:
+    renderer, stream = _piped_renderer()
+    result = DeleteResult(
+        deleted=(),
+        failed=(DeleteFailure(path="/p/x", error="permission denied"),),
+        total_size=0,
+    )
+    renderer.deletion_result(result)
+    assert "Empty the trash" not in stream.getvalue()
+
+
 def test_deletion_result_failure_uses_cross_symbol() -> None:
     renderer, stream = _piped_renderer()
     result = DeleteResult(

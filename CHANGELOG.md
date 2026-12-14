@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `clean` summary now reads "Moved N directories (~SIZE) to the trash."
+  followed by a reminder that the space is returned only when the trash is
+  emptied. The previous wording ("freed ~SIZE") implied the space was
+  available immediately, which is not the case for a trash-backed delete.
+- README tagline replaced with a description of what devklean does.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added
