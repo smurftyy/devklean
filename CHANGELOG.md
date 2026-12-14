@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Read-only Docker disk usage in `scan`, `analyze` and `doctor` (#31).
+  devklean runs `docker system df --format json` with a 10-second timeout and
+  shows images, containers, local volumes and build cache with Docker's
+  reclaimable estimate. The figures are kept separate from the scan total and
+  the workspace health score, and devklean never removes Docker data. The
+  section is omitted when Docker is not installed or its daemon is not
+  running; `doctor` reports which. `scan --json` gains an optional `docker`
+  object. Disable with `docker = false` under `[defaults]`.
+- `examples/scan.schema.json` now documents the existing `permission_errors`
+  field and the new `docker` object.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added

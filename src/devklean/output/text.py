@@ -4,6 +4,7 @@ from typing import Sequence
 
 from devklean.deletion.history import HistoryOperation
 from devklean.deletion.integrity import IntegrityReport
+from devklean.docker_usage import DockerReport
 from devklean.formatting import format_size, format_timestamp, truncate
 from devklean.models import CleanableItem, DeleteResult
 from devklean.output.console import SYM_ERROR, SYM_SUCCESS, SYM_WARNING, Console
@@ -26,7 +27,7 @@ class TextRenderer:
         banner = f"{c.paint('devklean', 'bold')} {c.paint(f'scanning {root}...', 'detail')}"
         self._println(f"\n{banner}\n")
 
-    def scan_summary(self, items: list[CleanableItem]) -> int:
+    def scan_summary(self, items: list[CleanableItem], docker: DockerReport | None = None) -> int:
         c = self._console
         total_size = sum(item.size for item in items)
 
@@ -44,12 +45,52 @@ class TextRenderer:
         self._println(c.paint("─" * 70, "detail"))
         total = c.paint(c.paint(f"{format_size(total_size):>8}", "bold"), "error")
         self._println(f"{'TOTAL':<18} {total}\n")
+        self.docker_usage(docker)
 
         return total_size
 
-    def nothing_to_clean(self) -> None:
+    def nothing_to_clean(self, docker: DockerReport | None = None) -> None:
         self._console.success("Nothing to clean.")
         self._println()
+        self.docker_usage(docker)
+
+    def docker_usage(self, report: DockerReport | None) -> None:
+        """Print Docker's own disk-usage report. Shown only when available."""
+        if report is None or not report.available:
+            return
+        c = self._console
+        self._println(c.paint("Docker (reported by Docker; not cleaned by devklean)", "bold"))
+        self._println(f"{'TYPE':<18} {'TOTAL':>6} {'ACTIVE':>7} {'SIZE':>10} {'RECLAIMABLE':>12}")
+        self._println(c.paint("─" * 57, "detail"))
+        for row in report.rows:
+            self._println(
+                f"{truncate(row.type, 18):<18} {row.total_count:>6} {row.active_count:>7} "
+                f"{format_size(row.size):>10} "
+                f"{c.paint(f'{format_size(row.reclaimable):>12}', 'warning')}"
+            )
+        self._println()
+        c.detail(
+            "Docker data is not moved to the trash and is not restorable. "
+            "Reclaim it with Docker's own prune commands if you choose to."
+        )
+        self._println()
+
+    def doctor_docker(self, report: DockerReport) -> None:
+        c = self._console
+        messages = {
+            "ok": "Docker: available (devklean reports its disk usage read-only).",
+            "disabled": "Docker: reporting disabled in config (docker = false).",
+            "not_installed": "Docker: CLI not found; Docker usage is not reported.",
+            "daemon_unavailable": "Docker: CLI found, but the daemon is not reachable.",
+            "timeout": "Docker: the CLI did not answer in time.",
+        }
+        text = messages.get(report.status, "Docker: could not read disk usage.")
+        if report.status == "ok":
+            c.success(text)
+        else:
+            c.detail(text)
+            if report.message and report.status not in ("disabled", "not_installed"):
+                c.detail(f"  {report.message}")
 
     def dry_run_nothing_deleted(self) -> None:
         self._console.warning("[dry-run] would delete nothing.")
@@ -201,7 +242,13 @@ class TextRenderer:
 
     # --- analyze ---
 
-    def analyze_report(self, report: AnalysisReport, *, verbose: bool = False) -> None:
+    def analyze_report(
+        self,
+        report: AnalysisReport,
+        *,
+        verbose: bool = False,
+        docker: DockerReport | None = None,
+    ) -> None:
         c = self._console
         self._println()
         self._println(f"{c.paint('devklean analyze', 'bold')} {c.paint(report.root, 'detail')}")
@@ -257,6 +304,8 @@ class TextRenderer:
                 f"lockfile_conflicts={inputs.lockfile_conflicts}"
             )
         self._println()
+        # Docker usage is outside the workspace and never feeds the health score.
+        self.docker_usage(docker)
 
     # --- restore ---
 

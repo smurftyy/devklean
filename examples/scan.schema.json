@@ -25,6 +25,11 @@
           "type": "array",
           "items": { "$ref": "#/$defs/cleanableItem" }
         },
+        "permission_errors": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Paths that could not be read during the scan."
+        },
         "summary": {
           "type": "object",
           "required": ["count", "total_size", "formatted_total_size"],
@@ -43,7 +48,8 @@
               "type": "string"
             }
           }
-        }
+        },
+        "docker": { "$ref": "#/$defs/dockerReport" }
       }
     },
     "cleanableItem": {
@@ -102,6 +108,58 @@
             }
           }
         }
+      }
+    },
+    "dockerReport": {
+      "type": "object",
+      "description": "Read-only Docker disk usage from `docker system df`. Omitted when Docker reporting is disabled in config. Never counted in items or summary, never cleaned, never restorable.",
+      "required": ["status", "message", "restorable", "rows", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["ok", "not_installed", "daemon_unavailable", "timeout", "error"]
+        },
+        "message": {
+          "type": ["string", "null"],
+          "description": "Why the figures are unavailable; null when status is ok."
+        },
+        "restorable": { "const": false },
+        "rows": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/dockerRow" }
+        },
+        "summary": {
+          "type": "object",
+          "required": ["total_size", "total_reclaimable", "formatted_total_reclaimable"],
+          "additionalProperties": false,
+          "properties": {
+            "total_size": { "type": "integer", "minimum": 0 },
+            "total_reclaimable": { "type": "integer", "minimum": 0 },
+            "formatted_total_reclaimable": { "type": "string" }
+          }
+        }
+      }
+    },
+    "dockerRow": {
+      "type": "object",
+      "required": ["type", "total_count", "active_count", "size", "formatted_size", "reclaimable", "formatted_reclaimable"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Row label as Docker reports it, for example Images or Build Cache."
+        },
+        "total_count": { "type": "integer", "minimum": 0 },
+        "active_count": { "type": "integer", "minimum": 0 },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes, parsed from Docker's decimal size string."
+        },
+        "formatted_size": { "type": "string" },
+        "reclaimable": { "type": "integer", "minimum": 0 },
+        "formatted_reclaimable": { "type": "string" }
       }
     }
   }

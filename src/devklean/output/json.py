@@ -5,6 +5,7 @@ import sys
 from typing import Sequence
 
 from devklean.deletion.history import HistoryOperation
+from devklean.docker_usage import DockerReport
 from devklean.models import CleanableItem, DeleteResult
 from devklean.output.history_payload import build_history_payload
 from devklean.output.scan_payload import (
@@ -24,13 +25,13 @@ class JsonRenderer:
     def scan_start(self, root: str) -> None:
         self._root = root
 
-    def scan_summary(self, items: list[CleanableItem]) -> int:
-        payload = build_scan_payload(self._root, items, self._permission_errors)
+    def scan_summary(self, items: list[CleanableItem], docker: DockerReport | None = None) -> int:
+        payload = build_scan_payload(self._root, items, self._permission_errors, docker)
         self._emit(payload)
         return payload["summary"]["total_size"]
 
-    def nothing_to_clean(self) -> None:
-        self._emit(build_scan_payload(self._root, [], self._permission_errors))
+    def nothing_to_clean(self, docker: DockerReport | None = None) -> None:
+        self._emit(build_scan_payload(self._root, [], self._permission_errors, docker))
 
     def dry_run_nothing_deleted(self) -> None:
         pass

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from devklean.cli.commands.common import resolve_root
 from devklean.config.models import AppConfig
+from devklean.docker_usage import query_docker_usage
 from devklean.scanner.scanner import scan_tree
 from devklean.signatures.analysis import analyze_candidates
 
@@ -30,5 +31,6 @@ def run_analyze(args, renderer: TextRenderer, config: AppConfig) -> int:
         renderer.permission_warnings(scan_report.permission_errors)
 
     analysis = analyze_candidates(root, scan_report.items)
-    renderer.analyze_report(analysis, verbose=getattr(args, "verbose", False))
+    docker = query_docker_usage(enabled=getattr(config.defaults, "docker", True))
+    renderer.analyze_report(analysis, verbose=getattr(args, "verbose", False), docker=docker)
     return 0

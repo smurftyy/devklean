@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 from devklean.config.models import AppConfig
+from devklean.docker_usage import DockerReport
 from devklean.logging_setup import get_logger
 from devklean.models import CleanableItem
 from devklean.output.base import Renderer
@@ -28,6 +29,7 @@ def scan_directory(
     args,
     renderer: Renderer,
     config: AppConfig,
+    docker: DockerReport | None = None,
 ) -> tuple[int, list[CleanableItem] | None]:
     """Validate the root path, scan, and report when nothing is found."""
     root = resolve_root(args.path, renderer)
@@ -46,7 +48,10 @@ def scan_directory(
         renderer.permission_warnings(report.permission_errors)
 
     if not report.items:
-        renderer.nothing_to_clean()
+        if docker is not None:
+            renderer.nothing_to_clean(docker=docker)
+        else:
+            renderer.nothing_to_clean()
         return 0, None
 
     return 0, report.items
