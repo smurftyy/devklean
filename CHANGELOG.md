@@ -9,12 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **MCP server** (`devklean-mcp`, optional `devklean[mcp]` extra, Python 3.10+): exposes
+- `devklean stats` summarises cleanup activity from the deletion history:
+  space reclaimed, operation and item counts, compressed archives, partial
+  deletions and a breakdown by artifact type. `--since` adds a column for a
+  window (`7d`, `4w`, `12h` or an ISO date) and `--json` emits machine-readable
+  output (#28). Partial deletions, whose original directory is still on disk,
+  are counted but excluded from space reclaimed.
+- MCP server (`devklean-mcp`, optional `devklean[mcp]` extra, Python 3.10+): exposes
   `scan`, `explain`, `analyze`, `doctor` and `history` as read-only tools and a `clean` tool
   that moves items to the trash. All paths are confined to the roots given with `--root`;
   `clean` accepts only ids from a recent scan, re-validates each item, is a dry run by default,
   requires `confirm`, asks the user through elicitation when the client supports it, and is
   capped per call. Closes #29 and #30.
+
+### Changed
+
+- The `clean` summary now reads "Moved N directories (~SIZE) to the trash."
+  followed by a reminder that the space is returned only when the trash is
+  emptied. When `--compress` was used, the summary instead reports how many
+  directories were compressed, that their originals were deleted, and the
+  total size of the archives kept in the trash. The previous wording
+  ("freed ~SIZE") did not distinguish the two cases.
+- README tagline replaced with a description of what devklean does.
+- `history` shows an `ARCHIVED` column with the number of items in each
+  operation that went to the trash as compressed archives, and a new
+  `--verbose` flag lists every item with its archive file name and extract
+  command. `history --json` (output version 1.1) adds `compressed_count` and
+  a per-item `items` list with archive details to each operation.
+- `restore` lists recently compressed items with the archive name to look for
+  in the trash and the command that extracts it (#15).
 
 ## [1.2.0] - 2026-11-29
 

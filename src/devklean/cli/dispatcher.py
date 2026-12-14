@@ -10,6 +10,7 @@ from devklean.cli.commands.explain import run_explain
 from devklean.cli.commands.history import run_history
 from devklean.cli.commands.restore import run_restore
 from devklean.cli.commands.scan import run_scan
+from devklean.cli.commands.stats import run_stats
 from devklean.cli.parser import IMPLEMENTED_COMMANDS, RESERVED_COMMANDS
 from devklean.config.models import AppConfig
 from devklean.deletion import SafetyValidator
@@ -24,6 +25,7 @@ _COMMANDS: dict[str, CommandHandler] = {
     "clean": run_clean,
     "history": run_history,
     "doctor": run_doctor,
+    "stats": run_stats,
     "restore": run_restore,
     "explain": run_explain,
     "analyze": run_analyze,

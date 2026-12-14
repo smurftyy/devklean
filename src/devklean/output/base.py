@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol, Sequence
 
 from devklean.deletion.history import HistoryOperation
+from devklean.deletion.stats import CleanupStats
 from devklean.models import CleanableItem, DeleteResult
 
 
@@ -34,5 +36,14 @@ class Renderer(Protocol):
     def history(
         self,
         operations: Sequence[HistoryOperation],
+        invalid_count: int,
+        verbose: bool = False,
+    ) -> None: ...
+
+    def stats(
+        self,
+        all_time: CleanupStats,
+        window: CleanupStats | None,
+        since: datetime | None,
         invalid_count: int,
     ) -> None: ...

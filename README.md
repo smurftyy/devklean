@@ -1,5 +1,5 @@
 # devklean
-🧹 The ultimate developer cleanup utility.
+Safely reclaim disk space from regenerable dev artifacts, moved to the system trash, never `rm -rf`.
 
 [![CI](https://github.com/smurftyy/devklean/actions/workflows/ci.yml/badge.svg)](https://github.com/smurftyy/devklean/actions/workflows/ci.yml)
 [![PyPI version](https://img.shields.io/pypi/v/devklean.svg)](https://pypi.org/project/devklean/)
@@ -51,7 +51,8 @@ devklean clean --dry-run
 | `devklean analyze [PATH]` | Scan and report a signature-backed analysis: risk, staleness, structural issues, workspace health. |
 | `devklean explain PATH` | Explain what a single directory is, using the artifact-signature registry. |
 | `devklean restore` | Explain how to recover deleted items from your system trash. |
-| `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count). |
+| `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count, compressed archives). |
+| `devklean stats` | Summarise cleanup activity: space reclaimed, operations, items, compressed archives and a breakdown by artifact type. |
 | `devklean doctor` | Inspect and repair the deletion metadata store. |
 | `devklean --version` | Print the version. |
 
@@ -126,17 +127,41 @@ devklean restore   # explains how to recover from the Recycle Bin / Trash
 If the item was deleted with `--compress`, what lands in trash is a `.tar.gz`
 (or `.tar.zst`, if `compress_format = "zstd"`) archive rather than the original
 directory — restore the archive from trash, then extract it to the original
-path yourself, e.g. `tar -xf <name>.tar.gz`. devklean does not decompress
+path yourself, e.g. `tar -xzf <name>.tar.gz`. devklean does not decompress
 automatically (yet).
+
+When your history contains compressed items, `restore` lists the most recent
+ones with the archive file name to look for in the trash and the exact command
+that extracts it. Archive names start with a dot (for example
+`.node_modules-9j53_3ut.tar.gz`), so enable hidden files in your file manager
+if it does not show them.
 
 Run `devklean history` to see what was removed and when.
 
 ### `history`
 
 ```bash
-devklean history          # human-readable table of past cleanups
-devklean history --json   # machine-readable
+devklean history            # human-readable table of past cleanups
+devklean history --verbose  # also list every item, its archive name and extract command
+devklean history --json     # machine-readable, including per-item archive details
 ```
+
+The `ARCHIVED` column counts items that went to the trash as compressed
+archives rather than as the original directory.
+
+### `stats`
+
+```bash
+devklean stats                 # all-time totals and a breakdown by artifact type
+devklean stats --since 30d     # add a column for the last 30 days (also 12h, 4w)
+devklean stats --since 2026-11-01
+devklean stats --json          # machine-readable
+```
+
+Reads the same deletion metadata as `history`. Sizes are measured before
+cleaning, and the space returns to your disk once you empty the trash.
+Restores from the trash happen outside devklean, so they are not counted.
+Corrupt metadata records are skipped and reported, as in `history`.
 
 ### `doctor`
 
@@ -165,7 +190,8 @@ Delete 3 directories (~834.0 MB)? (y/N) y
   ✓ /home/me/code/my-app/.venv
   ✓ /home/me/code/my-app/dist
 
-✓ Cleaned 3 directories, freed ~834.0 MB.
+✓ Moved 3 directories (~834.0 MB) to the trash.
+  Empty the trash to get the disk space back.
 ```
 
 <!-- TODO: insert terminal recording GIF of interactive mode (`devklean clean -i`) here -->
