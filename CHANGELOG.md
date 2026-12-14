@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `devklean-bt scan` reports subtensor Docker images and chain volumes, with
   the size Docker gives, through `docker system df -v`. They are never
   removed; `--no-docker` skips the check.
+- `devklean-mcp --bittensor` adds a read-only `bittensor_scan` tool that
+  returns the `devklean-bt scan --json` payload, with subtensor checkouts
+  looked for under the server's `--root` directories.
 
 ### Changed
 

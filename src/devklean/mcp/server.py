@@ -19,6 +19,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from devklean._version import __version__
+from devklean.ecosystems.bittensor.cli import scan_report as bittensor_scan_report
 from devklean.formatting import format_size
 from devklean.mcp.adapter import (
     DEFAULT_HISTORY_LIMIT,
@@ -39,6 +40,13 @@ INSTRUCTIONS = (
     "accepts item_ids from a recent scan; it is a dry run unless dry_run is false "
     "and confirm is true. Show the user what will be moved and get their approval "
     "before a real clean. Items go to the trash, never permanent deletion."
+)
+
+BITTENSOR_INSTRUCTIONS = (
+    " bittensor_scan reports Bittensor clutter (SDK and btcli caches, logs, "
+    "subtensor builds, local chain data, subtensor Docker images and volumes) and "
+    "the wallets it protects. It is read-only: tell the user to run "
+    "`devklean-bt clean` in a terminal to act on it."
 )
 
 _READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -79,12 +87,15 @@ def _client_supports_form_elicitation(ctx: Context) -> bool:
     return elicitation is not None and (elicitation.form is not None or elicitation.url is None)
 
 
-def create_server(adapter: DevkleanAdapter) -> MCPServer:
-    """Build an MCP server whose tools call ``adapter``."""
+def create_server(adapter: DevkleanAdapter, *, bittensor: bool = False) -> MCPServer:
+    """Build an MCP server whose tools call ``adapter``.
+
+    With ``bittensor``, also register the read-only ``bittensor_scan`` tool.
+    """
     server = MCPServer(
         SERVER_NAME,
         title="devklean",
-        instructions=INSTRUCTIONS,
+        instructions=INSTRUCTIONS + (BITTENSOR_INSTRUCTIONS if bittensor else ""),
         version=__version__,
         website_url="https://github.com/smurftyy/devklean",
     )
@@ -141,6 +152,26 @@ def create_server(adapter: DevkleanAdapter) -> MCPServer:
     ) -> dict[str, Any]:
         """List previous devklean cleanup operations, newest first."""
         return _guard(adapter.history, limit)
+
+    if bittensor:
+
+        @server.tool(title="Scan for Bittensor clutter", annotations=_READ_ONLY)
+        def bittensor_scan(
+            docker: Annotated[
+                bool,
+                Field(description="Also ask Docker for subtensor images and volumes."),
+            ] = True,
+        ) -> dict[str, Any]:
+            """Report Bittensor clutter in the user's home and the allowed roots.
+
+            Looks at ~/.bittensor, the SDK and btcli caches, Hugging Face models,
+            subtensor builds and local chain data under the allowed roots, and
+            subtensor Docker images and volumes. Each finding has a rule, an action
+            (clean, opt_in, report or protected), a risk and a size. Wallets are
+            listed as protected. Nothing is changed on disk; the user cleans with
+            `devklean-bt clean` in a terminal.
+            """
+            return bittensor_scan_report(roots=adapter.roots.roots, docker=docker)
 
     def ask_user_to_confirm(
         scan_id: str,

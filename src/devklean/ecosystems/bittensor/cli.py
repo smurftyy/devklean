@@ -167,16 +167,33 @@ def _scan_payload(
 _ACTION_ORDER = {Action.CLEAN: 0, Action.OPT_IN: 1, Action.REPORT: 2, Action.PROTECTED: 3}
 
 
+def collect(
+    home: str, roots: Sequence[str] = (), *, docker: bool = True
+) -> tuple[list[Finding], dict[str, object]]:
+    """Run the scan: filesystem findings plus, if ``docker``, the Docker report.
+
+    Returns the sorted findings and the ``docker`` object of the JSON payload.
+    Read-only; shared by ``devklean-bt scan`` and the MCP ``bittensor_scan`` tool.
+    """
+    findings = discover(home=home, roots=roots)
+    if not docker:
+        return findings, {"checked": False, "note": "skipped with --no-docker"}
+    extra, note = docker_findings()
+    merged = sorted([*findings, *extra], key=lambda f: (_ACTION_ORDER[f.action], -f.size, f.path))
+    return merged, {"checked": not note, "note": note}
+
+
+def scan_report(
+    home: str | None = None, roots: Sequence[str] = (), *, docker: bool = True
+) -> dict[str, object]:
+    """The ``devklean-bt scan --json`` payload (schema ``devklean-bt/1``)."""
+    home = os.path.abspath(home or os.path.expanduser("~"))
+    findings, docker_info = collect(home, roots, docker=docker)
+    return _scan_payload(findings, home, docker_info)
+
+
 def _run_scan(args: argparse.Namespace, home: str, out: TextIO) -> int:
-    findings = discover(home=home, roots=args.root)
-    if args.no_docker:
-        docker: dict[str, object] = {"checked": False, "note": "skipped with --no-docker"}
-    else:
-        extra, note = docker_findings()
-        docker = {"checked": not note, "note": note}
-        findings = sorted(
-            [*findings, *extra], key=lambda f: (_ACTION_ORDER[f.action], -f.size, f.path)
-        )
+    findings, docker = collect(home, args.root, docker=not args.no_docker)
     if args.json:
         out.write(json.dumps(_scan_payload(findings, home, docker), indent=2) + "\n")
     else:

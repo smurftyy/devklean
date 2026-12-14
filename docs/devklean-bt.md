@@ -35,6 +35,21 @@ trash, are recorded in devklean's deletion history (`devklean history`), and a
 plan above the configured size threshold still needs the typed `DELETE`
 confirmation, which `--yes` does not skip.
 
+### From an AI agent (MCP)
+
+`devklean-mcp --bittensor` adds a read-only `bittensor_scan` tool to the
+devklean MCP server (`pip install "devklean[mcp]"`, Python 3.10+). It returns
+the same payload as `devklean-bt scan --json`, looks for subtensor checkouts
+under the server's `--root` directories, and takes one argument, `docker`
+(default true), to include or skip the Docker report. It reads your home
+directory as `devklean-bt scan` does, which is why it is off unless you pass
+the flag. It cleans nothing; the agent is told to point you to
+`devklean-bt clean`.
+
+```bash
+claude mcp add --transport stdio devklean -- devklean-mcp --root ~/code --bittensor
+```
+
 ## How items are classified
 
 Every finding has one of four actions:

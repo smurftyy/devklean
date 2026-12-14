@@ -351,6 +351,7 @@ devklean-mcp --root ~/code       # stdio server; --root is repeatable
 | `doctor` | Reports corrupt metadata records. Read-only: repair with `devklean doctor` in a terminal. |
 | `history` | Previous cleanup operations, newest first. Read-only. |
 | `clean` | Moves directories from a recent scan to the trash. Dry run by default. |
+| `bittensor_scan` | Only with `--bittensor`. Same data as `devklean-bt scan --json`. Read-only; see [Devklean BT](docs/devklean-bt.md). |
 
 **Safety model**
 

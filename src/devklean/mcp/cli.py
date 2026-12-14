@@ -51,6 +51,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_SCAN_TTL_SECONDS,
         help="Seconds a scan_id stays valid (default: %(default)s).",
     )
+    parser.add_argument(
+        "--bittensor",
+        action="store_true",
+        help=(
+            "Also offer the read-only bittensor_scan tool. It reports Bittensor caches, "
+            "logs and wallets in your home directory, subtensor builds under the allowed "
+            "roots, and subtensor Docker images and volumes. It changes nothing."
+        ),
+    )
     parser.add_argument("--version", action="version", version=f"devklean-mcp {__version__}")
     return parser
 
@@ -99,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         registry=ScanRegistry(ttl_seconds=args.scan_ttl),
         limits=CleanLimits(max_items=args.max_items, max_bytes=int(args.max_gb * 1024**3)),
     )
-    create_server(adapter).run("stdio")
+    create_server(adapter, bittensor=args.bittensor).run("stdio")
     return 0
 
 
