@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **MCP server** (`devklean-mcp`, optional `devklean[mcp]` extra, Python 3.10+): exposes
+  `scan`, `explain`, `analyze`, `doctor` and `history` as read-only tools and a `clean` tool
+  that moves items to the trash. All paths are confined to the roots given with `--root`;
+  `clean` accepts only ids from a recent scan, re-validates each item, is a dry run by default,
+  requires `confirm`, asks the user through elicitation when the client supports it, and is
+  capped per call. Closes #29 and #30.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added

@@ -40,6 +40,11 @@ dependencies = [
 zstd = [
     "zstandard>=0.21",
 ]
+# MCP server (`devklean-mcp`). The MCP SDK needs Python 3.10+, so the extra is
+# a no-op on older interpreters, where devklean-mcp exits with a clear message.
+mcp = [
+    "mcp>=2.3,<3; python_version >= '3.10'",
+]
 dev = [
     "pytest>=7.0",
     "pytest-cov>=4.0",
@@ -47,10 +52,12 @@ dev = [
     "mypy>=1.8",
     "build>=1.0",
     "zstandard>=0.21",
+    "mcp>=2.3,<3; python_version >= '3.10'",
 ]
 
 [project.scripts]
 devklean = "devklean.cli.main:main"
+devklean-mcp = "devklean.mcp.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/smurftyy/devklean"

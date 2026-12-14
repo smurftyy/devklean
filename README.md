@@ -265,6 +265,71 @@ If `compress_format = "zstd"` is set but the `zstandard` package isn't
 installed, devklean logs a warning and falls back to gzip rather than
 crashing.
 
+## Use with AI agents (MCP)
+
+<!-- mcp-name: io.github.smurftyy/devklean -->
+
+devklean ships an optional [Model Context Protocol](https://modelcontextprotocol.io) server, so
+AI agents and MCP clients can find, explain and clean development artifacts through devklean
+instead of shell commands. It needs Python 3.10+ (the MCP SDK's minimum); the CLI itself still
+supports 3.8+.
+
+```bash
+pipx install "devklean[mcp]"     # or: pip install "devklean[mcp]"
+devklean-mcp --root ~/code       # stdio server; --root is repeatable
+```
+
+**Tools**
+
+| Tool | What it does |
+| --- | --- |
+| `scan` | Same data as `devklean scan --json`, plus a `scan_id` and an `item_id` per directory. Read-only. |
+| `explain` | Same lookup as `devklean explain`. Read-only. |
+| `analyze` | Same report as `devklean analyze`: recognized and unrecognized artifacts, staleness, lockfile conflicts, health score. Read-only. |
+| `doctor` | Reports corrupt metadata records. Read-only: repair with `devklean doctor` in a terminal. |
+| `history` | Previous cleanup operations, newest first. Read-only. |
+| `clean` | Moves directories from a recent scan to the trash. Dry run by default. |
+
+**Safety model**
+
+- Every path must resolve, after following symbolic links, inside an allowed root. Roots come
+  from `--root` (default: your home directory); the filesystem root and protected system
+  directories are refused as roots.
+- `clean` accepts only `item_id`s from a `scan_id` returned in the last 15 minutes
+  (`--scan-ttl`), never raw paths.
+- Before anything moves, each item is checked again: it still exists, is still inside the
+  roots, is not protected or a symbolic link, and has not grown by more than 10% (or 100 MiB)
+  since the scan. If any item fails, nothing is moved.
+- A real clean needs `dry_run: false` and `confirm: true`. When the client supports
+  elicitation, the server also asks the user to approve the listed items.
+- Each call is capped at 50 items (`--max-items`) and 10 GiB (`--max-gb`).
+- Items go to the system trash through the same pipeline as `devklean clean`, and are recorded
+  in `devklean history`. There is no permanent deletion.
+
+**Client setup**
+
+Claude Code:
+
+```bash
+claude mcp add --transport stdio devklean -- devklean-mcp --root ~/code
+```
+
+Clients that read an `mcpServers` JSON block (use absolute paths; `~` is not expanded there):
+
+```json
+{
+  "mcpServers": {
+    "devklean": {
+      "command": "devklean-mcp",
+      "args": ["--root", "/home/you/code"]
+    }
+  }
+}
+```
+
+Without a global install, `uvx --from "devklean[mcp]" devklean-mcp --root /home/you/code`
+runs the server in a temporary environment.
+
 ## Logs
 
 `devklean` writes detailed structured logs (commands, scanned/deleted paths, sizes, errors) to:
