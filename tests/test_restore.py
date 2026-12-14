@@ -15,7 +15,8 @@ from devklean.output.console import Console
 from devklean.output.text import TextRenderer
 
 
-def test_restore_explains_native_trash_recovery(capsys) -> None:
+def test_restore_explains_native_trash_recovery(capsys, tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     code = run_restore(Namespace(), TextRenderer(), None)
 
     out = capsys.readouterr().out.lower()
@@ -27,7 +28,8 @@ def test_restore_explains_native_trash_recovery(capsys) -> None:
     assert "archive" in out
 
 
-def test_restore_uses_injected_renderer() -> None:
+def test_restore_uses_injected_renderer(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     # C3 regression: restore must write through the injected renderer's stream,
     # not construct its own Console pointed at sys.stdout.
     stream = StringIO()
@@ -40,7 +42,9 @@ def test_restore_uses_injected_renderer() -> None:
 
 
 def test_restore_does_not_touch_the_filesystem(tmp_path, monkeypatch) -> None:
-    # It must not call into send2trash or the metadata store at all.
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    # It must not call into send2trash; the metadata store is only read.
     def _boom(*args, **kwargs):
         raise AssertionError("restore must not invoke send2trash")
 

@@ -67,7 +67,9 @@ class JsonRenderer:
         self,
         operations: Sequence[HistoryOperation],
         invalid_count: int,
+        verbose: bool = False,
     ) -> None:
+        # JSON always carries per-item detail; `verbose` only affects text.
         self._emit(build_history_payload(operations))
 
     def _emit(self, payload: dict) -> None:

@@ -54,15 +54,17 @@ def test_build_history_groups_records_sharing_a_run_id() -> None:
 
     operations = build_history(records)
 
-    assert operations == (
-        HistoryOperation(
-            run_id="run1",
-            timestamp="2026-06-28T14:00:00+00:00",
-            strategy="trash",
-            item_count=3,
-            reclaimed_size=400,
-        ),
+    assert len(operations) == 1
+    op = operations[0]
+    assert (op.run_id, op.timestamp, op.strategy, op.item_count, op.reclaimed_size) == (
+        "run1",
+        "2026-06-28T14:00:00+00:00",
+        "trash",
+        3,
+        400,
     )
+    assert [item.size for item in op.items] == [100, 250, 50]
+    assert op.compressed_count == 0
 
 
 def test_build_history_legacy_records_without_run_id_become_individual_rows() -> None:
@@ -114,7 +116,7 @@ def test_build_history_payload_shape() -> None:
 
     payload = build_history_payload(operations)
 
-    assert payload["version"] == "1.0"
+    assert payload["version"] == "1.1"
     assert payload["summary"] == {
         "count": 2,
         "total_reclaimed_size": 442,
@@ -127,6 +129,8 @@ def test_build_history_payload_shape() -> None:
         "item_count": 3,
         "reclaimed_size": 400,
         "formatted_reclaimed_size": "400.0 B",
+        "compressed_count": 0,
+        "items": [],
     }
     assert payload["operations"][1]["run_id"] is None
 
