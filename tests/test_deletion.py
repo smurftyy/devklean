@@ -66,6 +66,11 @@ def test_delete_items_compresses_directory_before_trashing(tmp_path: Path, fake_
     assert archive_record.compressed_size is not None
     assert archive_record.compressed_size < original_size
 
+    (compressed,) = result.compressed
+    assert compressed.path == str(source)
+    assert compressed.original_size == original_size
+    assert compressed.compressed_size == archive_record.compressed_size
+
 
 def test_delete_items_skips_compression_below_min_size(tmp_path: Path, fake_trash) -> None:
     source = tmp_path / "workspace" / ".cache"
@@ -85,6 +90,7 @@ def test_delete_items_skips_compression_below_min_size(tmp_path: Path, fake_tras
 
     assert result.deleted == (str(source),)
     assert fake_trash == [str(source)]  # trashed as-is, never compressed
+    assert result.compressed == ()
     records = manager.load_records()
     (stored,) = records.records
     assert stored.record.archive is None

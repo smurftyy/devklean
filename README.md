@@ -1,5 +1,5 @@
 # devklean
-🧹 The ultimate developer cleanup utility.
+Safely reclaim disk space from regenerable dev artifacts, moved to the system trash, never `rm -rf`.
 
 [![CI](https://github.com/smurftyy/devklean/actions/workflows/ci.yml/badge.svg)](https://github.com/smurftyy/devklean/actions/workflows/ci.yml)
 [![PyPI version](https://img.shields.io/pypi/v/devklean.svg)](https://pypi.org/project/devklean/)
@@ -52,6 +52,7 @@ devklean clean --dry-run
 | `devklean explain PATH` | Explain what a single directory is, using the artifact-signature registry. |
 | `devklean restore` | Explain how to recover deleted items from your system trash. |
 | `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count, compressed archives). |
+| `devklean stats` | Summarise cleanup activity: space reclaimed, operations, items, compressed archives and a breakdown by artifact type. |
 | `devklean doctor` | Inspect and repair the deletion metadata store. |
 | `devklean --version` | Print the version. |
 
@@ -158,6 +159,20 @@ devklean history --json     # machine-readable, including per-item archive detai
 The `ARCHIVED` column counts items that went to the trash as compressed
 archives rather than as the original directory.
 
+### `stats`
+
+```bash
+devklean stats                 # all-time totals and a breakdown by artifact type
+devklean stats --since 30d     # add a column for the last 30 days (also 12h, 4w)
+devklean stats --since 2026-11-01
+devklean stats --json          # machine-readable
+```
+
+Reads the same deletion metadata as `history`. Sizes are measured before
+cleaning, and the space returns to your disk once you empty the trash.
+Restores from the trash happen outside devklean, so they are not counted.
+Corrupt metadata records are skipped and reported, as in `history`.
+
 ### `doctor`
 
 ```bash
@@ -189,7 +204,8 @@ Delete 3 directories (~834.0 MB)? (y/N) y
   ✓ /home/me/code/my-app/.venv
   ✓ /home/me/code/my-app/dist
 
-✓ Cleaned 3 directories, freed ~834.0 MB.
+✓ Moved 3 directories (~834.0 MB) to the trash.
+  Empty the trash to get the disk space back.
 ```
 
 <!-- TODO: insert terminal recording GIF of interactive mode (`devklean clean -i`) here -->

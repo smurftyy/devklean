@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Sequence
 
 from devklean.deletion.history import (
@@ -9,6 +10,7 @@ from devklean.deletion.history import (
 )
 from devklean.deletion.integrity import IntegrityReport
 from devklean.deletion.metadata import STATUS_PARTIAL
+from devklean.deletion.stats import CleanupStats
 from devklean.docker_usage import DockerReport
 from devklean.formatting import format_size, format_timestamp, truncate
 from devklean.models import CleanableItem, DeleteResult
@@ -139,10 +141,22 @@ class TextRenderer:
 
         deleted = result.deleted_count
         word = "directory" if deleted == 1 else "directories"
+        size = format_size(result.total_size)
         self._println()
-        self._console.success(
-            c.paint(f"Cleaned {deleted} {word}, freed ~{format_size(result.total_size)}.", "bold")
-        )
+        if not result.compressed_count:
+            self._console.success(
+                c.paint(f"Moved {deleted} {word} (~{size}) to the trash.", "bold")
+            )
+            if deleted:
+                self._println("  Empty the trash to get the disk space back.")
+        else:
+            self._console.success(c.paint(f"Cleaned {deleted} {word} (~{size}).", "bold"))
+            plain = deleted - result.compressed_count
+            if plain:
+                self._println(
+                    f"  {plain} moved to the trash as-is; empty the trash to get that space back."
+                )
+            self._println(self._compressed_summary_line(result))
         if result.partial_count:
             self._console.warning(
                 f"{result.partial_count} partial: archive in trash, original still on disk."
@@ -150,6 +164,20 @@ class TextRenderer:
         if result.failed_count:
             self._console.error(f"{result.failed_count} failed.")
         self._println()
+
+    @staticmethod
+    def _compressed_summary_line(result: DeleteResult) -> str:
+        count = result.compressed_count
+        archived = format_size(sum(item.compressed_size for item in result.compressed))
+        if count == 1:
+            return (
+                "  1 compressed: the original was deleted and its archive "
+                f"(~{archived}) is in the trash."
+            )
+        return (
+            f"  {count} compressed: the originals were deleted and their archives "
+            f"(~{archived} in total) are in the trash."
+        )
 
     def permission_warnings(self, paths: Sequence[str]) -> None:
         if not paths:
@@ -225,6 +253,77 @@ class TextRenderer:
                     "warning",
                 )
             )
+
+    # --- stats ---
+
+    def stats(
+        self,
+        all_time: CleanupStats,
+        window: CleanupStats | None,
+        since: datetime | None,
+        invalid_count: int,
+    ) -> None:
+        c = self._console
+        if all_time.item_count == 0:
+            c.detail("No cleanup history yet. Run `devklean clean` to get started.")
+            self._print_invalid_note(invalid_count)
+            return
+
+        columns: list[tuple[str, CleanupStats]] = [("ALL TIME", all_time)]
+        if window is not None and since is not None:
+            columns.append((f"SINCE {format_timestamp(since.isoformat())[:10]}", window))
+
+        def archived(stats: CleanupStats) -> str:
+            if stats.compressed_count and stats.archive_size:
+                return f"{stats.compressed_count} ({format_size(stats.archive_size)})"
+            return str(stats.compressed_count)
+
+        rows = [
+            ("Space reclaimed", lambda st: format_size(st.reclaimed_size)),
+            ("Cleanup operations", lambda st: str(st.operation_count)),
+            ("Items moved to trash", lambda st: str(st.item_count)),
+            ("Compressed archives", archived),
+            ("Partial deletions", lambda st: str(st.partial_count)),
+        ]
+
+        self._println(f"\n{c.paint('Cleanup stats', 'bold')}\n")
+        header = f"{'':<22}" + "".join(f"{label:>20}" for label, _ in columns)
+        self._println(header)
+        self._println(c.paint("─" * len(header), "detail"))
+        for label, getter in rows:
+            cells = "".join(f"{getter(stats):>20}" for _, stats in columns)
+            self._println(f"{label:<22}{cells}")
+
+        breakdown_source, scope = (
+            (window, "since " + format_timestamp(since.isoformat())[:10])
+            if window is not None and since is not None
+            else (all_time, "all time")
+        )
+        self._println()
+        if breakdown_source.by_type:
+            self._println(c.paint(f"By artifact type ({scope})", "bold"))
+            self._println(f"{'TYPE':<22} {'ITEMS':>6} {'SIZE':>10}")
+            self._println(c.paint("─" * 40, "detail"))
+            for entry in breakdown_source.by_type:
+                self._println(
+                    f"{truncate(entry.name, 22):<22} {entry.item_count:>6} "
+                    f"{c.paint(f'{format_size(entry.size):>10}', 'success')}"
+                )
+            self._println()
+        else:
+            c.detail(f"No cleanups {scope}.")
+            self._println()
+
+        if all_time.partial_count:
+            c.warning(
+                "Partial deletions left the original directory on disk, so their "
+                "size is not counted as reclaimed; run `devklean history --verbose` to find them."
+            )
+        c.detail(
+            "Sizes are measured before cleaning; the space returns to your disk "
+            "once you empty the trash. Restores from the trash are not tracked."
+        )
+        self._print_invalid_note(invalid_count)
 
     def _print_invalid_note(self, invalid_count: int) -> None:
         if invalid_count:
