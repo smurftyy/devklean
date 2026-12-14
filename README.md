@@ -51,7 +51,7 @@ devklean clean --dry-run
 | `devklean analyze [PATH]` | Scan and report a signature-backed analysis: risk, staleness, structural issues, workspace health. |
 | `devklean explain PATH` | Explain what a single directory is, using the artifact-signature registry. |
 | `devklean restore` | Explain how to recover deleted items from your system trash. |
-| `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count). |
+| `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count, compressed archives). |
 | `devklean doctor` | Inspect and repair the deletion metadata store. |
 | `devklean --version` | Print the version. |
 
@@ -126,17 +126,27 @@ devklean restore   # explains how to recover from the Recycle Bin / Trash
 If the item was deleted with `--compress`, what lands in trash is a `.tar.gz`
 (or `.tar.zst`, if `compress_format = "zstd"`) archive rather than the original
 directory — restore the archive from trash, then extract it to the original
-path yourself, e.g. `tar -xf <name>.tar.gz`. devklean does not decompress
+path yourself, e.g. `tar -xzf <name>.tar.gz`. devklean does not decompress
 automatically (yet).
+
+When your history contains compressed items, `restore` lists the most recent
+ones with the archive file name to look for in the trash and the exact command
+that extracts it. Archive names start with a dot (for example
+`.node_modules-9j53_3ut.tar.gz`), so enable hidden files in your file manager
+if it does not show them.
 
 Run `devklean history` to see what was removed and when.
 
 ### `history`
 
 ```bash
-devklean history          # human-readable table of past cleanups
-devklean history --json   # machine-readable
+devklean history            # human-readable table of past cleanups
+devklean history --verbose  # also list every item, its archive name and extract command
+devklean history --json     # machine-readable, including per-item archive details
 ```
+
+The `ARCHIVED` column counts items that went to the trash as compressed
+archives rather than as the original directory.
 
 ### `doctor`
 
