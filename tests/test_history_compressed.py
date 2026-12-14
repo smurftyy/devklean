@@ -69,6 +69,11 @@ def test_extract_command_per_format() -> None:
     assert extract_command("zstd", "a.tar.zst") == "tar --zstd -xf a.tar.zst"
 
 
+def test_extract_command_quotes_names_with_spaces_and_metacharacters() -> None:
+    assert extract_command("gzip", ".my cache-ab12.tar.gz") == "tar -xzf '.my cache-ab12.tar.gz'"
+    assert extract_command("zstd", ".a;b-x.tar.zst") == "tar --zstd -xf '.a;b-x.tar.zst'"
+
+
 def test_build_history_keeps_archive_details_per_item() -> None:
     ops = build_history([_stored("a", archive=GZ), _stored("b"), _stored("c", archive=ZST)])
 

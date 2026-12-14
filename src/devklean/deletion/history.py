@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shlex
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Sequence
@@ -56,12 +57,17 @@ def extract_command(archive_format: str, archive_name: str) -> str:
 
     ``tar -xzf`` handles gzip on GNU tar and bsdtar (macOS, Windows 10+);
     zstd needs the explicit ``--zstd`` filter flag.
+
+    The archive name is quoted for POSIX shells (and PowerShell, for names
+    without a single quote) because it inherits the target directory's name,
+    which may contain spaces or shell metacharacters.
     """
+    name = shlex.quote(archive_name)
     if archive_format == ZSTD_FORMAT:
-        return f"tar --zstd -xf {archive_name}"
+        return f"tar --zstd -xf {name}"
     if archive_format == GZIP_FORMAT:
-        return f"tar -xzf {archive_name}"
-    return f"tar -xf {archive_name}"
+        return f"tar -xzf {name}"
+    return f"tar -xf {name}"
 
 
 def _history_item(stored: StoredDeletionMetadata) -> HistoryItem:
