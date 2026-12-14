@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol, Sequence
 
 from devklean.deletion.history import HistoryOperation
+from devklean.deletion.stats import CleanupStats
+from devklean.docker_usage import DockerReport
 from devklean.models import CleanableItem, DeleteResult
 
 
@@ -11,9 +14,11 @@ class Renderer(Protocol):
 
     def scan_start(self, root: str) -> None: ...
 
-    def scan_summary(self, items: list[CleanableItem]) -> int: ...
+    def scan_summary(
+        self, items: list[CleanableItem], docker: DockerReport | None = None
+    ) -> int: ...
 
-    def nothing_to_clean(self) -> None: ...
+    def nothing_to_clean(self, docker: DockerReport | None = None) -> None: ...
 
     def dry_run_nothing_deleted(self) -> None: ...
 
@@ -36,4 +41,12 @@ class Renderer(Protocol):
         operations: Sequence[HistoryOperation],
         invalid_count: int,
         verbose: bool = False,
+    ) -> None: ...
+
+    def stats(
+        self,
+        all_time: CleanupStats,
+        window: CleanupStats | None,
+        since: datetime | None,
+        invalid_count: int,
     ) -> None: ...

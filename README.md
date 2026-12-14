@@ -1,5 +1,5 @@
 # devklean
-🧹 The ultimate developer cleanup utility.
+Safely reclaim disk space from regenerable dev artifacts, moved to the system trash, never `rm -rf`.
 
 [![CI](https://github.com/smurftyy/devklean/actions/workflows/ci.yml/badge.svg)](https://github.com/smurftyy/devklean/actions/workflows/ci.yml)
 [![PyPI version](https://img.shields.io/pypi/v/devklean.svg)](https://pypi.org/project/devklean/)
@@ -52,6 +52,7 @@ devklean clean --dry-run
 | `devklean explain PATH` | Explain what a single directory is, using the artifact-signature registry. |
 | `devklean restore` | Explain how to recover deleted items from your system trash. |
 | `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count, compressed archives). |
+| `devklean stats` | Summarise cleanup activity: space reclaimed, operations, items, compressed archives and a breakdown by artifact type. |
 | `devklean doctor` | Inspect and repair the deletion metadata store. |
 | `devklean --version` | Print the version. |
 
@@ -64,6 +65,16 @@ devklean scan                 # scan current directory
 devklean scan ~/projects      # scan a specific path
 devklean scan --json          # machine-readable output for tooling
 ```
+
+If Docker is installed and its daemon is running, `scan` also prints a
+**Docker** section with the output of `docker system df` (images, containers,
+local volumes, build cache) and how much Docker reports as reclaimable. This is
+read-only: devklean never removes Docker data, the figures are not added to the
+scan total, and nothing in that section is restorable from the trash. When
+Docker is not installed or not running, the section is omitted. In `--json`
+output the report appears under a `docker` key (see
+[`examples/scan.schema.json`](examples/scan.schema.json)). Set `docker = false`
+under `[defaults]` to turn this off.
 
 ### `clean`
 
@@ -98,7 +109,7 @@ Scans like `scan`/`clean`, then cross-references every cleanable directory again
 - **Recognized** — has a registry entry: shown with its risk tier, ecosystem, and a staleness estimate for its parent project (last git commit date, falling back to the newest source-file mtime).
 - **Not recognized** — no registry entry, so no risk/confidence verdict is given.
 
-It also flags project roots with conflicting package-manager lockfiles (e.g. both `package-lock.json` and `pnpm-lock.yaml` present) and prints an overall **workspace health** score from 0-100, weighted by recognized directories' risk and size. `analyze` never deletes anything — it's a read-only report.
+It also flags project roots with conflicting package-manager lockfiles (e.g. both `package-lock.json` and `pnpm-lock.yaml` present) and prints an overall **workspace health** score from 0-100, weighted by recognized directories' risk and size. `analyze` never deletes anything — it's a read-only report. When Docker disk usage is available it is listed at the end of the report, outside the health score.
 
 ### `explain`
 
@@ -148,12 +159,30 @@ devklean history --json     # machine-readable, including per-item archive detai
 The `ARCHIVED` column counts items that went to the trash as compressed
 archives rather than as the original directory.
 
+### `stats`
+
+```bash
+devklean stats                 # all-time totals and a breakdown by artifact type
+devklean stats --since 30d     # add a column for the last 30 days (also 12h, 4w)
+devklean stats --since 2026-11-01
+devklean stats --json          # machine-readable
+```
+
+Reads the same deletion metadata as `history`. Sizes are measured before
+cleaning, and the space returns to your disk once you empty the trash.
+Restores from the trash happen outside devklean, so they are not counted.
+Corrupt metadata records are skipped and reported, as in `history`.
+
 ### `doctor`
 
 ```bash
 devklean doctor        # report corrupt metadata; prompt before removing it
 devklean doctor --yes  # remove corrupt records without prompting
 ```
+
+`doctor` also reports whether Docker disk usage can be read (installed, daemon
+running, or timed out) so a missing Docker section in `scan` or `analyze` can be
+explained.
 
 ## Usage example
 
@@ -175,7 +204,8 @@ Delete 3 directories (~834.0 MB)? (y/N) y
   ✓ /home/me/code/my-app/.venv
   ✓ /home/me/code/my-app/dist
 
-✓ Cleaned 3 directories, freed ~834.0 MB.
+✓ Moved 3 directories (~834.0 MB) to the trash.
+  Empty the trash to get the disk space back.
 ```
 
 <!-- TODO: insert terminal recording GIF of interactive mode (`devklean clean -i`) here -->
@@ -232,6 +262,7 @@ compress = false             # compress eligible directories before trashing the
 compress_min_size = 10485760 # bytes; directories smaller than this are trashed uncompressed (default 10 MiB)
 compress_format = "gzip"     # "gzip" (stdlib, default) or "zstd" (needs the devklean[zstd] extra)
 theme = "default"            # "default" or "mono"
+docker = true                # report Docker disk usage (read-only) in scan, analyze and doctor
 confirm_threshold = 1073741824   # bytes; deletions >= this require typing DELETE (default 1 GiB)
 path = "."
 

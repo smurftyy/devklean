@@ -27,6 +27,7 @@ _KNOWN_DEFAULTS = {
     "default_yes",
     "theme",
     "confirm_threshold",
+    "docker",
 }
 
 
@@ -161,12 +162,13 @@ class ConfigManager:
             "default_yes": base.default_yes,
             "theme": base.theme,
             "confirm_threshold": base.confirm_threshold,
+            "docker": base.docker,
         }
         for layer in layers:
             section = layer.get("defaults", {})
             if not isinstance(section, dict):
                 continue
-            for key in ("dry_run", "interactive", "default_yes"):
+            for key in ("dry_run", "interactive", "default_yes", "docker"):
                 if key in section:
                     merged[key] = bool(section[key])
             if "compress" in section:
