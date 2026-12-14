@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   object. Disable with `docker = false` under `[defaults]`.
 - `examples/scan.schema.json` now documents the existing `permission_errors`
   field and the new `docker` object.
+- MCP server (`devklean-mcp`, optional `devklean[mcp]` extra, Python 3.10+): exposes
+  `scan`, `explain`, `analyze`, `doctor` and `history` as read-only tools and a `clean` tool
+  that moves items to the trash. All paths are confined to the roots given with `--root`;
+  `clean` accepts only ids from a recent scan, re-validates each item, is a dry run by default,
+  requires `confirm`, asks the user through elicitation when the client supports it, and is
+  capped per call. Closes #29 and #30.
 
 ### Changed
 
