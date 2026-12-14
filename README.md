@@ -1,5 +1,5 @@
 # devklean
-🧹 The ultimate developer cleanup utility.
+Safely reclaim disk space from regenerable dev artifacts, moved to the system trash, never `rm -rf`.
 
 [![CI](https://github.com/smurftyy/devklean/actions/workflows/ci.yml/badge.svg)](https://github.com/smurftyy/devklean/actions/workflows/ci.yml)
 [![PyPI version](https://img.shields.io/pypi/v/devklean.svg)](https://pypi.org/project/devklean/)
@@ -175,7 +175,8 @@ Delete 3 directories (~834.0 MB)? (y/N) y
   ✓ /home/me/code/my-app/.venv
   ✓ /home/me/code/my-app/dist
 
-✓ Cleaned 3 directories, freed ~834.0 MB.
+✓ Moved 3 directories (~834.0 MB) to the trash.
+  Empty the trash to get the disk space back.
 ```
 
 <!-- TODO: insert terminal recording GIF of interactive mode (`devklean clean -i`) here -->

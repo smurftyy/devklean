@@ -15,7 +15,13 @@ from devklean.deletion.compression import (
 from devklean.deletion.metadata import TRASH_STRATEGY, DeletionArchive, MetadataManager
 from devklean.deletion.safety import SafetyValidator
 from devklean.logging_setup import get_logger
-from devklean.models import CleanableItem, DeleteFailure, DeleteResult, PartialDeletion
+from devklean.models import (
+    CleanableItem,
+    CompressedDeletion,
+    DeleteFailure,
+    DeleteResult,
+    PartialDeletion,
+)
 
 # The single deletion backend is the native OS trash (Recycle Bin on Windows,
 # ~/.Trash on macOS, the freedesktop trash on Linux) via send2trash. The name
@@ -88,6 +94,7 @@ def delete_items(
     failures: list[DeleteFailure] = []
     partials: list[PartialDeletion] = []
     archives: dict[str, DeletionArchive] = {}
+    compressed: list[CompressedDeletion] = []
     for item in safe:
         try:
             archive = _send_to_trash(
@@ -98,6 +105,13 @@ def delete_items(
             )
             if archive is not None:
                 archives[item.path] = archive
+                compressed.append(
+                    CompressedDeletion(
+                        path=item.path,
+                        original_size=archive.original_size or item.size,
+                        compressed_size=archive.compressed_size or 0,
+                    )
+                )
             deleted.append(item.path)
         except OriginalCleanupError as exc:
             # Archive is already safe in trash; the original is still on disk.
@@ -127,6 +141,7 @@ def delete_items(
         failed=tuple(failures) + blocked_failures,
         total_size=safe_total,
         partial=tuple(partials),
+        compressed=tuple(compressed),
     )
 
     for path in result.deleted:

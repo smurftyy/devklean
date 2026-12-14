@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `clean` summary now reads "Moved N directories (~SIZE) to the trash."
+  followed by a reminder that the space is returned only when the trash is
+  emptied. When `--compress` was used, the summary instead reports how many
+  directories were compressed, that their originals were deleted, and the
+  total size of the archives kept in the trash. The previous wording
+  ("freed ~SIZE") did not distinguish the two cases.
+- README tagline replaced with a description of what devklean does.
 - `history` shows an `ARCHIVED` column with the number of items in each
   operation that went to the trash as compressed archives, and a new
   `--verbose` flag lists every item with its archive file name and extract

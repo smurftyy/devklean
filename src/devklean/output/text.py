@@ -98,10 +98,22 @@ class TextRenderer:
 
         deleted = result.deleted_count
         word = "directory" if deleted == 1 else "directories"
+        size = format_size(result.total_size)
         self._println()
-        self._console.success(
-            c.paint(f"Cleaned {deleted} {word}, freed ~{format_size(result.total_size)}.", "bold")
-        )
+        if not result.compressed_count:
+            self._console.success(
+                c.paint(f"Moved {deleted} {word} (~{size}) to the trash.", "bold")
+            )
+            if deleted:
+                self._println("  Empty the trash to get the disk space back.")
+        else:
+            self._console.success(c.paint(f"Cleaned {deleted} {word} (~{size}).", "bold"))
+            plain = deleted - result.compressed_count
+            if plain:
+                self._println(
+                    f"  {plain} moved to the trash as-is; empty the trash to get that space back."
+                )
+            self._println(self._compressed_summary_line(result))
         if result.partial_count:
             self._console.warning(
                 f"{result.partial_count} partial: archive in trash, original still on disk."
@@ -109,6 +121,20 @@ class TextRenderer:
         if result.failed_count:
             self._console.error(f"{result.failed_count} failed.")
         self._println()
+
+    @staticmethod
+    def _compressed_summary_line(result: DeleteResult) -> str:
+        count = result.compressed_count
+        archived = format_size(sum(item.compressed_size for item in result.compressed))
+        if count == 1:
+            return (
+                "  1 compressed: the original was deleted and its archive "
+                f"(~{archived}) is in the trash."
+            )
+        return (
+            f"  {count} compressed: the originals were deleted and their archives "
+            f"(~{archived} in total) are in the trash."
+        )
 
     def permission_warnings(self, paths: Sequence[str]) -> None:
         if not paths:
