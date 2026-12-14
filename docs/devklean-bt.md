@@ -17,6 +17,7 @@ devklean-bt scan
 devklean-bt scan                       # read-only: what is here and how it is classified
 devklean-bt scan --root ~/code         # also look for subtensor checkouts under ~/code
 devklean-bt scan --json                # machine-readable output (schema "devklean-bt/1")
+devklean-bt scan --no-docker           # skip the Docker images and volumes report
 
 devklean-bt clean --dry-run            # show the plan, change nothing
 devklean-bt clean                      # move the "safe to clean" items to the trash (y/N prompt)
@@ -56,6 +57,8 @@ Every finding has one of four actions:
 | `bt.subtensor-target` | opt_in: `builds`     | medium | `target/` of a subtensor checkout found under `--root` |
 | `bt.localnet-state`   | opt_in: `localnet`   | medium | `/tmp/one`, `/tmp/two`, `/tmp/three`: `chains/bittensor/db` (Linux and macOS) |
 | `bt.node-chain-data`  | report               | high   | the default `--base-path` of `node-subtensor` |
+| `bt.docker-image`     | report               | medium | subtensor images in Docker (`scan` only) |
+| `bt.docker-volume`    | report               | high or medium | subtensor chain volumes in Docker (`scan` only) |
 | `bt.neuron-data`      | report               | high   | `~/.bittensor/miners` (neuron logs and validator state) |
 | `bt.unrecognized`     | report               | high   | any other entry in `~/.bittensor` |
 | `bt.wallets`          | protected            | high   | `~/.bittensor/wallets` and every configured `wallet_path` |
@@ -90,6 +93,18 @@ Notes on specific rules:
   `%LOCALAPPDATA%\node-subtensor\data` on Windows. That can be a synced mainnet
   or testnet chain (about 128 GB for a lite node), so its size is reported and
   nothing is cleaned. A node started with `--base-path` elsewhere is not found.
+- **Docker.** `scan` runs `docker system df -v --format "{{json .}}"` (30-second
+  timeout) and reports images from `ghcr.io/raofoundation/subtensor`,
+  `ghcr.io/raofoundation/subtensor-localnet` and the older
+  `ghcr.io/opentensor` names, and the volumes declared by subtensor's Compose
+  files: `mainnet-lite-volume`, `mainnet-archive-volume`,
+  `testnet-lite-volume` and `testnet-archive-volume` (synced chains, high
+  risk), and `subtensor-alice`, `subtensor-bob` and `subtensor-localnet-data`
+  (local networks). A volume is matched by its `com.docker.compose.volume`
+  label, its name, or a Compose `<project>_` prefix. Each finding names the
+  Docker command that removes it; devklean never runs it. `clean` does not
+  call Docker. If Docker is missing, the scan says nothing; if the daemon is
+  not running, it says the report was skipped.
 - **Neuron data.** `~/.bittensor/miners` can hold validator state that a
   running validator needs. Devklean BT reports its size and leaves it alone.
 
@@ -133,7 +148,11 @@ documentation, not guessed:
 - Hugging Face Hub documentation: `HF_HUB_CACHE` and `HF_HOME`.
 - `subtensor` repository (RaoFoundation/subtensor, `development` at
   `17c6919`): `scripts/localnet.sh` (base paths, `LOCALNET_PID_FILE`,
-  `purge-chain`) and `node/src/chain_spec/*.rs` (chain id `bittensor`).
+  `purge-chain`), `node/src/chain_spec/*.rs` (chain id `bittensor`) and
+  `docker-compose.yml` / `docker-compose.localnet.yml` (images and volumes).
+- Docker CLI (`docker/cli` at `40ad3dd`): `cli/command/system/df.go` and
+  `cli/command/formatter/disk_usage.go`, `image.go`, `volume.go` for the
+  `docker system df -v` JSON fields. Checked against Docker 29.10.1.
 - `sc-cli` 0.55.0, `sc-service` 0.55.0 and `directories` 5.0.1: the default
   base path (`BasePath::from_project`, `ProjectDirs::data_local_dir`) and what
   `purge-chain` removes.

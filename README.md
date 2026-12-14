@@ -215,7 +215,8 @@ Delete 3 directories (~834.0 MB)? (y/N) y
 `devklean-bt` finds the disk space that `btcli`, the `bittensor` SDK, miners
 and validators leave behind: chain metadata caches, debug logs and exports,
 Hugging Face models, subtensor build output and local network chain state. It
-also reports the size of a synced node's chain data. Wallets and keys are never
+also reports the size of a synced node's chain data and of subtensor Docker
+images and volumes. Wallets and keys are never
 touched, and every item goes through the same trash and history path as
 `devklean clean`.
 

@@ -2,15 +2,16 @@
 
 Usage::
 
-    devklean-bt scan [--root PATH ...] [--json]
+    devklean-bt scan [--root PATH ...] [--no-docker] [--json]
     devklean-bt clean [--root PATH ...] [--include GROUP ...] [--dry-run] [--yes] [--json]
     devklean-bt rules [--json]
 
-``scan`` only reads. ``clean`` moves the selected items to the OS trash through
-devklean's own deletion pipeline (``devklean.deletion.delete_items``), behind
-``BittensorSafetyValidator``; they show up in ``devklean history``. Wallets and
-configuration are never selected and the validator refuses them even if they
-were.
+``scan`` only reads; it also asks the ``docker`` CLI for subtensor images and
+volumes, which are reported and never removed. ``clean`` moves the selected
+items to the OS trash through devklean's own deletion pipeline
+(``devklean.deletion.delete_items``), behind ``BittensorSafetyValidator``;
+they show up in ``devklean history``. Wallets and configuration are never
+selected and the validator refuses them even if they were.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from devklean.config.models import DEFAULT_CONFIRM_THRESHOLD
 from devklean.deletion.trash import delete_items
 from devklean.ecosystems.base import Action, Finding
 from devklean.ecosystems.bittensor.detect import OPT_IN_GROUPS, discover, select_for_clean
+from devklean.ecosystems.bittensor.docker import docker_findings
 from devklean.ecosystems.bittensor.guard import BittensorSafetyValidator
 from devklean.ecosystems.bittensor.locations import configured_wallet_paths, resolve
 from devklean.formatting import format_size
@@ -56,6 +58,8 @@ RULES: tuple[tuple[str, str, str, str], ...] = (
         "/tmp/{one,two,three}/chains/bittensor/db (localnet.sh; not while a node runs)",
     ),
     ("bt.node-chain-data", "report", "high", "node-subtensor default --base-path"),
+    ("bt.docker-image", "report", "medium", "subtensor Docker images (scan only, via docker CLI)"),
+    ("bt.docker-volume", "report", "high", "subtensor Docker volumes (scan only, via docker CLI)"),
     ("bt.neuron-data", "report", "high", "~/.bittensor/miners (logs and validator state)"),
     ("bt.unrecognized", "report", "high", "anything else in ~/.bittensor"),
     ("bt.wallets", "protected", "high", "~/.bittensor/wallets and any configured wallet_path"),
@@ -83,6 +87,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = sub.add_parser("scan", help="Show what Devklean BT finds. Read-only.")
     common(scan)
+    scan.add_argument(
+        "--no-docker",
+        action="store_true",
+        help="Do not ask Docker for subtensor images and volumes.",
+    )
 
     clean = sub.add_parser("clean", help="Move selected items to the OS trash.")
     common(clean)
@@ -138,7 +147,9 @@ def _render_findings(findings: Sequence[Finding], home: str, console: Console) -
         )
 
 
-def _scan_payload(findings: Sequence[Finding], home: str) -> dict[str, object]:
+def _scan_payload(
+    findings: Sequence[Finding], home: str, docker: dict[str, object]
+) -> dict[str, object]:
     totals = {
         action.value: sum(f.size for f in findings if f.action is action)
         for action in (Action.CLEAN, Action.OPT_IN, Action.REPORT)
@@ -148,16 +159,32 @@ def _scan_payload(findings: Sequence[Finding], home: str) -> dict[str, object]:
         "version": __version__,
         "home": home,
         "totals": totals,
+        "docker": docker,
         "findings": [f.to_dict() for f in findings],
     }
 
 
+_ACTION_ORDER = {Action.CLEAN: 0, Action.OPT_IN: 1, Action.REPORT: 2, Action.PROTECTED: 3}
+
+
 def _run_scan(args: argparse.Namespace, home: str, out: TextIO) -> int:
     findings = discover(home=home, roots=args.root)
-    if args.json:
-        out.write(json.dumps(_scan_payload(findings, home), indent=2) + "\n")
+    if args.no_docker:
+        docker: dict[str, object] = {"checked": False, "note": "skipped with --no-docker"}
     else:
-        _render_findings(findings, home, Console(stream=out))
+        extra, note = docker_findings()
+        docker = {"checked": not note, "note": note}
+        findings = sorted(
+            [*findings, *extra], key=lambda f: (_ACTION_ORDER[f.action], -f.size, f.path)
+        )
+    if args.json:
+        out.write(json.dumps(_scan_payload(findings, home, docker), indent=2) + "\n")
+    else:
+        console = Console(stream=out)
+        _render_findings(findings, home, console)
+        note = str(docker["note"])
+        if note and not args.no_docker and note != "Docker is not installed":
+            console.detail(f"Docker images and volumes were not checked: {note}.")
     return 0
 
 

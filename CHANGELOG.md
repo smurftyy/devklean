@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running; the guard checks the process list again at deletion time. It also
   reports, without cleaning, the size of a node's chain data at the default
   `--base-path`.
+- `devklean-bt scan` reports subtensor Docker images and chain volumes, with
+  the size Docker gives, through `docker system df -v`. They are never
+  removed; `--no-docker` skips the check.
 
 ### Changed
 
