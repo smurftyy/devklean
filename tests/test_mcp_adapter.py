@@ -48,6 +48,25 @@ def test_scan_outside_roots_is_refused(workspace: Path, tmp_path: Path) -> None:
         make_adapter(workspace).scan(str(tmp_path / "elsewhere"))
 
 
+def test_scan_omits_symlinked_target_outside_roots(workspace: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    (outside / "secret").mkdir(parents=True)
+    (outside / "secret" / "data.bin").write_bytes(b"x" * 1024)
+    (workspace / "via_link").mkdir()
+    symlink_or_skip(workspace / "via_link" / "node_modules", outside)
+    adapter = make_adapter(workspace)
+
+    payload = adapter.scan(str(workspace))
+    linked = os.path.join(_real(workspace), "via_link", "node_modules")
+    assert linked not in [item["path"] for item in payload["items"]]
+    assert payload["summary"]["count"] == 2
+
+    analysis = adapter.analyze(str(workspace))
+    reported = [entry["path"] for entry in analysis["recognized"]]
+    reported += [entry["path"] for entry in analysis["unrecognized"]]
+    assert linked not in reported
+
+
 def test_scan_empty_directory(workspace: Path) -> None:
     (workspace / "empty").mkdir()
     payload = make_adapter(workspace).scan("empty")

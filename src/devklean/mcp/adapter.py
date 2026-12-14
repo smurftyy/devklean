@@ -93,10 +93,11 @@ class DevkleanAdapter:
         root = self.roots.resolve_dir(path)
         config = self._load_config(root)
         report = scan_tree(root, settings=config.scan_settings)
-        record = self.registry.add(root, list(report.items))
+        items = self._in_scope(report.items)
+        record = self.registry.add(root, items)
         ids_by_path = {item.path: item_id for item_id, item in record.items.items()}
 
-        payload = build_scan_payload(root, list(report.items), report.permission_errors)
+        payload = build_scan_payload(root, items, report.permission_errors)
         for entry in payload["items"]:
             entry["item_id"] = ids_by_path[entry["path"]]
             signature = lookup(entry["type"])
@@ -104,6 +105,23 @@ class DevkleanAdapter:
         payload["scan_id"] = record.scan_id
         payload["expires_at"] = _iso(record.expires_at)
         return payload
+
+    def _in_scope(self, items: Sequence[CleanableItem]) -> list[CleanableItem]:
+        """Drop matches that are symbolic links or resolve outside the roots.
+
+        ``scan_tree`` lists a directory entry by name, so a symlink named like a
+        target (for example ``node_modules -> /elsewhere``) would otherwise be
+        reported with details of a tree outside the allowed roots. ``clean``
+        already refuses such items; this keeps them out of read results too.
+        """
+        kept: list[CleanableItem] = []
+        for item in items:
+            if os.path.islink(item.path):
+                continue
+            if not self.roots.contains(os.path.realpath(item.path)):
+                continue
+            kept.append(item)
+        return kept
 
     def explain(self, path: str) -> dict[str, Any]:
         real = self.roots.resolve_dir(path)
@@ -125,7 +143,7 @@ class DevkleanAdapter:
         root = self.roots.resolve_dir(path)
         config = self._load_config(root)
         report = scan_tree(root, settings=config.scan_settings)
-        analysis = analyze_candidates(root, list(report.items))
+        analysis = analyze_candidates(root, self._in_scope(report.items))
         health = analysis.health
         return {
             "root": analysis.root,
