@@ -49,8 +49,11 @@ def test_default_node_base_per_platform(tmp_path):
     assert default_node_base(home, {}, "linux") == os.path.join(
         home, ".local", "share", "node-subtensor"
     )
-    assert default_node_base(home, {"XDG_DATA_HOME": "/data/x"}, "linux") == os.path.join(
-        "/data/x", "node-subtensor"
+    # An absolute path on the machine running the tests ("/data/x" has no drive,
+    # so Windows does not treat it as absolute).
+    data = str(tmp_path / "data")
+    assert default_node_base(home, {"XDG_DATA_HOME": data}, "linux") == os.path.join(
+        data, "node-subtensor"
     )
     # A relative XDG_DATA_HOME is ignored, as the directories crate does.
     assert default_node_base(home, {"XDG_DATA_HOME": "rel"}, "linux") == os.path.join(
