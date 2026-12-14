@@ -127,6 +127,12 @@ def _add_subparsers(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="Output history as JSON",
     )
+    history_parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="List every item in each operation, including compressed archive names",
+    )
 
     doctor_parser = subparsers.add_parser(
         "doctor",

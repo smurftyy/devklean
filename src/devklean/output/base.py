@@ -37,6 +37,7 @@ class Renderer(Protocol):
         self,
         operations: Sequence[HistoryOperation],
         invalid_count: int,
+        verbose: bool = False,
     ) -> None: ...
 
     def stats(
