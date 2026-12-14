@@ -10,6 +10,9 @@
 dry_run = false
 interactive = false
 path = "."
+# Report Docker disk usage (read-only, from `docker system df`) in
+# scan, analyze and doctor. Docker data is never removed by devklean.
+docker = true
 
 [targets]
 # Built-in target directory names to exclude from scanning.

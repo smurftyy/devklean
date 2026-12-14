@@ -10,6 +10,16 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _no_real_docker(monkeypatch):
+    """Keep in-process tests independent of whether Docker is installed.
+
+    ``scan``/``analyze``/``doctor`` query the Docker CLI for a read-only usage
+    report; tests that exercise that path inject their own fake runner.
+    """
+    monkeypatch.setattr("devklean.docker_usage._find_docker", lambda: None)
+
+
 @pytest.fixture
 def utc_timezone(monkeypatch):
     """Pin the local timezone to UTC for deterministic timestamp formatting.

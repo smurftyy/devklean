@@ -4,12 +4,21 @@ from typing import TYPE_CHECKING
 
 from devklean.deletion.integrity import check_integrity
 from devklean.deletion.metadata import MetadataManager
+from devklean.docker_usage import query_docker_usage
 
 if TYPE_CHECKING:
     from devklean.output.text import TextRenderer
 
 
 def run_doctor(args, renderer: TextRenderer, config) -> int:
+    """Check the metadata store, then report Docker availability."""
+    exit_code = _check_metadata(args, renderer)
+    enabled = getattr(getattr(config, "defaults", None), "docker", True)
+    renderer.doctor_docker(query_docker_usage(enabled=enabled))
+    return exit_code
+
+
+def _check_metadata(args, renderer: TextRenderer) -> int:
     """Inspect the metadata store and remove confirmed-corrupt records.
 
     Text-only by design: the command is interactive (it prompts before

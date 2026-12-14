@@ -31,6 +31,9 @@ class DefaultsConfig:
     default_yes: bool = False
     theme: str = "default"
     confirm_threshold: int = DEFAULT_CONFIRM_THRESHOLD
+    # Report Docker disk usage (read-only) in scan/analyze/doctor when the
+    # docker CLI is available. Set to false to never invoke docker.
+    docker: bool = True
 
 
 @dataclass(frozen=True)
