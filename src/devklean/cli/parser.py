@@ -19,9 +19,9 @@ COMMAND_NAMES = frozenset(
     }
 )
 IMPLEMENTED_COMMANDS = frozenset(
-    {"scan", "clean", "history", "doctor", "restore", "explain", "analyze"}
+    {"scan", "clean", "history", "doctor", "stats", "restore", "explain", "analyze"}
 )
-RESERVED_COMMANDS = frozenset({"stats", "config", "plugins"})
+RESERVED_COMMANDS = frozenset({"config", "plugins"})
 GLOBAL_OPTIONS = frozenset({"-h", "--help", "--version"})
 
 
@@ -145,7 +145,21 @@ def _add_subparsers(parser: argparse.ArgumentParser) -> None:
         help="Remove corrupt records without confirmation",
     )
 
-    subparsers.add_parser("stats", help="Show cleanup statistics (not yet implemented)")
+    stats_parser = subparsers.add_parser(
+        "stats",
+        help="Summarise cleanup activity from the deletion history",
+    )
+    stats_parser.add_argument(
+        "--since",
+        metavar="WHEN",
+        help="Also show totals from WHEN onward: a window like 7d, 4w or 12h, "
+        "or a date like 2026-11-01",
+    )
+    stats_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output stats as JSON",
+    )
     subparsers.add_parser("config", help="Manage configuration (not yet implemented)")
     subparsers.add_parser("plugins", help="Manage plugins (not yet implemented)")
 

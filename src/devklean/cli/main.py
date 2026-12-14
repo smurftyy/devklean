@@ -16,7 +16,9 @@ def select_renderer(args, config=None):
     theme = "default"
     if config is not None:
         theme = getattr(config.defaults, "theme", "default")
-    if getattr(args, "command", None) in {"scan", "history"} and getattr(args, "json", False):
+    if getattr(args, "command", None) in {"scan", "history", "stats"} and getattr(
+        args, "json", False
+    ):
         return JsonRenderer()
     return TextRenderer(console=Console(stream=sys.stdout, theme=theme))
 
