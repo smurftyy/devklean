@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime
 from typing import Sequence
 
 from devklean.deletion.history import HistoryOperation
+from devklean.deletion.stats import CleanupStats
 from devklean.models import CleanableItem, DeleteResult
 from devklean.output.history_payload import build_history_payload
 from devklean.output.scan_payload import (
     build_error_payload,
     build_scan_payload,
 )
+from devklean.output.stats_payload import build_stats_payload
 
 
 class JsonRenderer:
@@ -69,6 +72,15 @@ class JsonRenderer:
         invalid_count: int,
     ) -> None:
         self._emit(build_history_payload(operations))
+
+    def stats(
+        self,
+        all_time: CleanupStats,
+        window: CleanupStats | None,
+        since: datetime | None,
+        invalid_count: int,
+    ) -> None:
+        self._emit(build_stats_payload(all_time, window, since, invalid_count))
 
     def _emit(self, payload: dict) -> None:
         json.dump(payload, self._stream, indent=2)

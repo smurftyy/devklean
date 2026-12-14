@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `devklean stats` summarises cleanup activity from the deletion history:
+  space reclaimed, operation and item counts, compressed archives, partial
+  deletions and a breakdown by artifact type. `--since` adds a column for a
+  window (`7d`, `4w`, `12h` or an ISO date) and `--json` emits machine-readable
+  output (#28).
+
 ## [1.2.0] - 2026-11-29
 
 ### Added

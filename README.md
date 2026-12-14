@@ -52,6 +52,7 @@ devklean clean --dry-run
 | `devklean explain PATH` | Explain what a single directory is, using the artifact-signature registry. |
 | `devklean restore` | Explain how to recover deleted items from your system trash. |
 | `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count). |
+| `devklean stats` | Summarise cleanup activity: space reclaimed, operations, items, compressed archives and a breakdown by artifact type. |
 | `devklean doctor` | Inspect and repair the deletion metadata store. |
 | `devklean --version` | Print the version. |
 
@@ -137,6 +138,20 @@ Run `devklean history` to see what was removed and when.
 devklean history          # human-readable table of past cleanups
 devklean history --json   # machine-readable
 ```
+
+### `stats`
+
+```bash
+devklean stats                 # all-time totals and a breakdown by artifact type
+devklean stats --since 30d     # add a column for the last 30 days (also 12h, 4w)
+devklean stats --since 2026-11-01
+devklean stats --json          # machine-readable
+```
+
+Reads the same deletion metadata as `history`. Sizes are measured before
+cleaning, and the space returns to your disk once you empty the trash.
+Restores from the trash happen outside devklean, so they are not counted.
+Corrupt metadata records are skipped and reported, as in `history`.
 
 ### `doctor`
 
