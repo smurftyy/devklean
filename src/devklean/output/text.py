@@ -2,8 +2,13 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from devklean.deletion.history import HistoryOperation
+from devklean.deletion.history import (
+    HistoryItem,
+    HistoryOperation,
+    extract_command,
+)
 from devklean.deletion.integrity import IntegrityReport
+from devklean.deletion.metadata import STATUS_PARTIAL
 from devklean.formatting import format_size, format_timestamp, truncate
 from devklean.models import CleanableItem, DeleteResult
 from devklean.output.console import SYM_ERROR, SYM_SUCCESS, SYM_WARNING, Console
@@ -118,6 +123,7 @@ class TextRenderer:
         self,
         operations: Sequence[HistoryOperation],
         invalid_count: int,
+        verbose: bool = False,
     ) -> None:
         c = self._console
         if not operations:
@@ -126,18 +132,58 @@ class TextRenderer:
             return
 
         self._println(f"\n{c.paint('Cleanup history', 'bold')}\n")
-        self._println(f"{'WHEN':<18} {'SIZE':>9}  {'STRATEGY':<10} {'ITEMS':>5}")
-        self._println(c.paint("─" * 48, "detail"))
+        self._println(f"{'WHEN':<18} {'SIZE':>9}  {'STRATEGY':<10} {'ITEMS':>5} {'ARCHIVED':>8}")
+        self._println(c.paint("─" * 57, "detail"))
 
         for op in operations:
             self._println(
                 f"{c.paint(f'{format_timestamp(op.timestamp):<18}', 'detail')} "
                 f"{c.paint(f'{format_size(op.reclaimed_size):>9}', 'success')}  "
                 f"{op.strategy:<10} "
-                f"{op.item_count:>5}"
+                f"{op.item_count:>5} "
+                f"{op.compressed_count:>8}"
             )
+            if verbose:
+                for item in op.items:
+                    self._history_item_line(item)
         self._println()
+
+        compressed_total = sum(op.compressed_count for op in operations)
+        if compressed_total and not verbose:
+            noun = (
+                "1 item went to the trash as a compressed archive"
+                if compressed_total == 1
+                else f"{compressed_total} items went to the trash as compressed archives"
+            )
+            c.detail(
+                f"{noun}. Run `devklean history --verbose` or "
+                "`devklean restore` to see the archive names."
+            )
+            self._println()
         self._print_invalid_note(invalid_count)
+
+    def _history_item_line(self, item: HistoryItem) -> None:
+        c = self._console
+        name = truncate(item.display_name, 16)
+        self._println(
+            f"  {c.paint(f'{name:<16}', 'detail')} "
+            f"{format_size(item.size):>9}  {c.paint(item.original_path, 'detail')}"
+        )
+        if item.compressed and item.archive is not None and item.archive_name is not None:
+            self._println(
+                c.paint(
+                    f"    in trash as {item.archive_name} "
+                    f"(extract: {extract_command(item.archive.format, item.archive_name)})",
+                    "detail",
+                )
+            )
+        if item.status == STATUS_PARTIAL:
+            self._println(
+                c.paint(
+                    "    original directory could not be removed; it is still on disk",
+                    "warning",
+                )
+            )
 
     def _print_invalid_note(self, invalid_count: int) -> None:
         if invalid_count:
@@ -260,7 +306,11 @@ class TextRenderer:
 
     # --- restore ---
 
-    def restore_help(self) -> None:
+    def restore_help(
+        self,
+        compressed: Sequence[tuple[HistoryOperation, HistoryItem]] = (),
+        limit: int = 10,
+    ) -> None:
         c = self._console
         c.info("devklean moves deleted items to your system trash, not to a devklean-owned store.")
         self._println()
@@ -276,7 +326,35 @@ class TextRenderer:
         )
         c.detail(
             "After restoring the archive from trash, extract it yourself to get the "
-            "files back, e.g. `tar -xf <name>.tar.gz` (or `tar --zstd -xf <name>.tar.zst`)."
+            "files back, e.g. `tar -xzf <name>.tar.gz` (or `tar --zstd -xf <name>.tar.zst`)."
         )
+
+        if compressed:
+            self._println()
+            shown = compressed[:limit]
+            self._println(c.paint("Compressed items in your history (newest first):", "bold"))
+            for op, item in shown:
+                if item.archive is None or item.archive_name is None:
+                    continue
+                self._println(
+                    f"  {c.paint(format_timestamp(op.timestamp), 'detail')}  {item.original_path}"
+                )
+                self._println(c.paint(f"    look for {item.archive_name} in the trash", "detail"))
+                self._println(
+                    c.paint(
+                        "    then run: " + extract_command(item.archive.format, item.archive_name),
+                        "detail",
+                    )
+                )
+            hidden = len(compressed) - len(shown)
+            if hidden > 0:
+                c.detail(
+                    f"  ...and {hidden} more. Run `devklean history --verbose` for the full list."
+                )
+            c.detail(
+                "Archive names start with a dot, so turn on hidden files if your "
+                "file manager doesn't show them."
+            )
+
         self._println()
         c.detail("Run `devklean history` to see what was removed and when.")
