@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from typing import Callable
 
 from devklean.config.models import AppConfig
 from devklean.docker_usage import DockerReport
@@ -29,9 +30,13 @@ def scan_directory(
     args,
     renderer: Renderer,
     config: AppConfig,
-    docker: DockerReport | None = None,
+    docker: Callable[[], DockerReport] | None = None,
 ) -> tuple[int, list[CleanableItem] | None]:
-    """Validate the root path, scan, and report when nothing is found."""
+    """Validate the root path, scan, and report when nothing is found.
+
+    ``docker`` is called only after the root path is valid, so an invalid
+    path is reported without waiting on the Docker CLI.
+    """
     root = resolve_root(args.path, renderer)
     if root is None:
         return 1, None
@@ -49,7 +54,7 @@ def scan_directory(
 
     if not report.items:
         if docker is not None:
-            renderer.nothing_to_clean(docker=docker)
+            renderer.nothing_to_clean(docker=docker())
         else:
             renderer.nothing_to_clean()
         return 0, None

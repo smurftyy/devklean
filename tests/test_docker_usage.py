@@ -210,3 +210,27 @@ def test_config_can_disable_docker(tmp_path) -> None:
 
     assert result.config.defaults.docker is False
     assert not any("docker" in warning for warning in result.warnings)
+
+
+def test_scan_reports_invalid_path_without_querying_docker(tmp_path, monkeypatch) -> None:
+    from devklean.cli.commands import scan as scan_module
+
+    calls: list[bool] = []
+
+    def fake_query(*, enabled: bool = True, **_: object) -> DockerReport:
+        calls.append(enabled)
+        return DockerReport(status=STATUS_DAEMON_UNAVAILABLE)
+
+    monkeypatch.setattr(scan_module, "query_docker_usage", fake_query)
+    config = AppConfig(targets={}, defaults=DefaultsConfig())
+    stream = StringIO()
+    renderer = TextRenderer(console=Console(stream=stream))
+
+    missing = tmp_path / "missing"
+    assert scan_module.run_scan(Namespace(path=str(missing), json=False), renderer, config) == 1
+    assert calls == []
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert scan_module.run_scan(Namespace(path=str(empty), json=False), renderer, config) == 0
+    assert calls == [True]
