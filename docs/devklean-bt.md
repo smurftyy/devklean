@@ -22,6 +22,7 @@ devklean-bt clean --dry-run            # show the plan, change nothing
 devklean-bt clean                      # move the "safe to clean" items to the trash (y/N prompt)
 devklean-bt clean --include exports    # also clean debug exports and saved dashboards
 devklean-bt clean --include model-caches --include builds --root ~/code
+devklean-bt clean --include localnet   # chain databases left by scripts/localnet.sh
 devklean-bt clean --yes --json         # non-interactive; --json requires --yes or --dry-run
 
 devklean-bt rules                      # print the rule table
@@ -53,6 +54,8 @@ Every finding has one of four actions:
 | `bt.dashboards`       | opt_in: `exports`    | low    | `~/.bittensor/dashboard` |
 | `bt.hf-model`         | opt_in: `model-caches` | medium | each `models--*`, `datasets--*`, `spaces--*` entry of the Hugging Face hub cache |
 | `bt.subtensor-target` | opt_in: `builds`     | medium | `target/` of a subtensor checkout found under `--root` |
+| `bt.localnet-state`   | opt_in: `localnet`   | medium | `/tmp/one`, `/tmp/two`, `/tmp/three`: `chains/bittensor/db` (Linux and macOS) |
+| `bt.node-chain-data`  | report               | high   | the default `--base-path` of `node-subtensor` |
 | `bt.neuron-data`      | report               | high   | `~/.bittensor/miners` (neuron logs and validator state) |
 | `bt.unrecognized`     | report               | high   | any other entry in `~/.bittensor` |
 | `bt.wallets`          | protected            | high   | `~/.bittensor/wallets` and every configured `wallet_path` |
@@ -71,6 +74,22 @@ Notes on specific rules:
   a `Cargo.toml` and a `target/` directory, and its `Cargo.toml` or
   `node/Cargo.toml` names the `node-subtensor` package. Other Rust projects are
   ignored. A `target/` relocated with `CARGO_TARGET_DIR` is not offered.
+- **Localnet state.** `scripts/localnet.sh` in the subtensor repository runs
+  its nodes with `--base-path /tmp/one`, `/tmp/two` and `/tmp/three` and, on
+  each run, purges their chain state with `node-subtensor purge-chain` unless
+  `--no-purge` is given. Devklean BT offers exactly what `purge-chain` removes,
+  the `chains/bittensor/db` directory, and leaves node keys and the rest of the
+  base path in place. Before it offers the database, and again right before
+  each deletion, it reads the process list (`/proc`, or `ps` where there is no
+  `/proc`). If any `node-subtensor` process is running, including one inside a
+  Docker container, or the list cannot be read, the database is only reported.
+  Localnet state is not looked for on Windows, where the script does not run.
+- **Node chain data.** Without `--base-path`, `node-subtensor` keeps its chain
+  in `$XDG_DATA_HOME/node-subtensor` (default `~/.local/share/node-subtensor`)
+  on Linux, `~/Library/Application Support/node-subtensor` on macOS and
+  `%LOCALAPPDATA%\node-subtensor\data` on Windows. That can be a synced mainnet
+  or testnet chain (about 128 GB for a lite node), so its size is reported and
+  nothing is cleaned. A node started with `--base-path` elsewhere is not found.
 - **Neuron data.** `~/.bittensor/miners` can hold validator state that a
   running validator needs. Devklean BT reports its size and leaves it alone.
 
@@ -91,7 +110,10 @@ protected system directories, symlinks) and then refuses any path that:
 5. is a directory that contains key material anywhere below it, for example a
    wallet copied into a cache directory;
 6. cannot be fully searched for key material, because it exceeds the scan
-   budget or part of it cannot be read.
+   budget or part of it cannot be read;
+7. is inside a localnet base path (`/tmp/one`, `/tmp/two`, `/tmp/three`)
+   while a `node-subtensor` process is running or the process list cannot be
+   read. This check runs at deletion time, after any confirmation prompt.
 
 Paths are compared after resolving symlinks. Configured wallet paths are read
 from `wallet_path` in `btcli.json` (`BTCLI_CONFIG`), `config.yml`
@@ -109,6 +131,13 @@ documentation, not guessed:
 - `async-substrate-interface` 2.2.1: `CACHE_LOCATION` cache file and
   `NO_CACHE`.
 - Hugging Face Hub documentation: `HF_HUB_CACHE` and `HF_HOME`.
+- `subtensor` repository (RaoFoundation/subtensor, `development` at
+  `17c6919`): `scripts/localnet.sh` (base paths, `LOCALNET_PID_FILE`,
+  `purge-chain`) and `node/src/chain_spec/*.rs` (chain id `bittensor`).
+- `sc-cli` 0.55.0, `sc-service` 0.55.0 and `directories` 5.0.1: the default
+  base path (`BasePath::from_project`, `ProjectDirs::data_local_dir`) and what
+  `purge-chain` removes.
+- Bittensor documentation, "Running a node": lite and archive disk sizes.
 - Bittensor local development documentation and the subtensor repository:
   `node-subtensor` package and `target/` build output.
 

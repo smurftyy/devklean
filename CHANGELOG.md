@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `BittensorSafetyValidator` refuses any path inside or containing a wallet,
   named like key material, or holding key material. Documented in
   `docs/devklean-bt.md`.
+- Devklean BT finds the chain databases left by subtensor's
+  `scripts/localnet.sh` (`/tmp/one`, `/tmp/two`, `/tmp/three`) and offers them
+  under `--include localnet`, but only when no `node-subtensor` process is
+  running; the guard checks the process list again at deletion time. It also
+  reports, without cleaning, the size of a node's chain data at the default
+  `--base-path`.
 
 ### Changed
 

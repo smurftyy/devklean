@@ -21,28 +21,36 @@ bt.wallets / bt.user-data       protected  high    keys, config, address book
 bt.unrecognized                 report     high    anything else in ~/.bittensor
 bt.hf-model                     opt_in     medium  Hugging Face hub cache entries
 bt.subtensor-target             opt_in     medium  subtensor checkout ``target/``
+bt.localnet-state               opt_in     medium  localnet.sh chain database
+bt.node-chain-data              report     high    node-subtensor default base path
 ==============================  =========  ======  ==============================
 
 ``opt_in`` groups: ``exports`` (debug export, dashboards), ``model-caches``
-(Hugging Face hub entries) and ``builds`` (subtensor ``target/``).
+(Hugging Face hub entries), ``builds`` (subtensor ``target/``) and
+``localnet`` (local network chain databases).
+
+``bt.localnet-state`` is downgraded to ``report`` whenever a
+``node-subtensor`` process is running or the process list cannot be read.
 """
 
 from __future__ import annotations
 
 import os
-from typing import Iterable, Mapping
+from typing import Callable, Iterable, Mapping
 
 from devklean.ecosystems.base import Action, Finding, path_size
+from devklean.ecosystems.bittensor import processes
 from devklean.ecosystems.bittensor.locations import (
     PROTECTED_BASE_ENTRIES,
     PROTECTED_BASE_PREFIX,
+    SUBTENSOR_CHAIN_ID,
     Locations,
     configured_wallet_paths,
     resolve,
 )
 from devklean.signatures.registry import RiskLevel
 
-OPT_IN_GROUPS = ("exports", "model-caches", "builds")
+OPT_IN_GROUPS = ("exports", "model-caches", "builds", "localnet")
 
 # Directories never descended into while looking for subtensor checkouts.
 _PRUNE_DIRS = frozenset(
@@ -293,6 +301,83 @@ def _hf_findings(loc: Locations) -> list[Finding]:
     return findings
 
 
+def _real_dir(path: str) -> bool:
+    return os.path.isdir(path) and not os.path.islink(path)
+
+
+def _localnet_findings(loc: Locations, node_pids: set[int] | None) -> list[Finding]:
+    """Chain databases left by ``scripts/localnet.sh``.
+
+    Only ``<base>/chains/bittensor/db`` is offered, which is exactly what
+    ``node-subtensor purge-chain`` (and so ``localnet.sh``) removes. Node keys
+    and the rest of the base path are left in place.
+    """
+    findings: list[Finding] = []
+    for base in loc.localnet_dirs:
+        db = os.path.join(base, "chains", SUBTENSOR_CHAIN_ID, "db")
+        if not (_real_dir(base) and _real_dir(os.path.dirname(db)) and _real_dir(db)):
+            continue
+        name = os.path.basename(base)
+        if node_pids is None:
+            action, reason = (
+                Action.REPORT,
+                "Chain database of a local subtensor network. devklean could not "
+                "read the process list to check that no node is using it, so it is "
+                "left alone.",
+            )
+        elif node_pids:
+            action, reason = (
+                Action.REPORT,
+                "Chain database of a local subtensor network. A node-subtensor "
+                "process is running and may have it open, so it is left alone. "
+                "Stop the node and scan again.",
+            )
+        else:
+            action, reason = (
+                Action.OPT_IN,
+                "Chain database of a local subtensor network started by "
+                "`scripts/localnet.sh`. No node-subtensor process is running. "
+                "This is what `node-subtensor purge-chain` removes; node keys are kept.",
+            )
+        findings.append(
+            _finding(
+                "bt.localnet-state",
+                db,
+                label=f"subtensor localnet chain data ({name})",
+                kind="chain-data",
+                action=action,
+                risk=RiskLevel.MEDIUM,
+                reason=reason,
+                regenerate="A fresh chain is created by the next `scripts/localnet.sh` "
+                "run (it purges this by default unless `--no-purge` is given).",
+                opt_in="localnet" if action is Action.OPT_IN else "",
+            )
+        )
+    return findings
+
+
+def _node_base_findings(loc: Locations) -> list[Finding]:
+    """A node's synced chain at the default ``--base-path``. Reported only."""
+    base = loc.node_base
+    if not _real_dir(os.path.join(base, "chains")):
+        return []
+    return [
+        _finding(
+            "bt.node-chain-data",
+            base,
+            label="subtensor node chain data",
+            kind="chain-data",
+            action=Action.REPORT,
+            risk=RiskLevel.HIGH,
+            reason="Default data directory of node-subtensor when it runs without "
+            "`--base-path`. It can hold a synced mainnet or testnet chain, which takes "
+            "a long time to sync again, so devklean only reports its size.",
+            regenerate="Synced again from the network; `node-subtensor purge-chain` "
+            "removes it deliberately.",
+        )
+    ]
+
+
 def _is_subtensor_checkout(directory: str) -> bool:
     for manifest in _SUBTENSOR_MANIFESTS:
         try:
@@ -344,18 +429,25 @@ def discover(
     home: str | None = None,
     roots: Iterable[str] = (),
     env: Mapping[str, str] | None = None,
+    tmp_root: str | None = None,
+    node_pids: Callable[[], set[int] | None] | None = None,
 ) -> list[Finding]:
     """Return every Devklean BT finding for ``home`` and the project ``roots``.
 
     Findings are sorted: cleanable first, then opt-in, report, protected; by
-    size (largest first) within each group.
+    size (largest first) within each group. ``tmp_root`` and ``node_pids``
+    replace ``/tmp`` and the process check in tests.
     """
     env = os.environ if env is None else env
-    loc = resolve(home, env)
+    loc = resolve(home, env, tmp_root=tmp_root)
     wallet_paths = configured_wallet_paths(loc, env)
 
     findings = _home_findings(loc, wallet_paths)
     findings.extend(_hf_findings(loc))
+    findings.extend(_node_base_findings(loc))
+    if any(_real_dir(base) for base in loc.localnet_dirs):
+        check = node_pids or processes.running_node_pids
+        findings.extend(_localnet_findings(loc, check()))
     seen_targets: set[str] = set()
     for root in roots:
         for finding in _subtensor_findings(root):

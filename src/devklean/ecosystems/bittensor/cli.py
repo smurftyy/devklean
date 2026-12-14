@@ -49,6 +49,13 @@ RULES: tuple[tuple[str, str, str, str], ...] = (
     ("bt.dashboards", "opt_in:exports", "low", "~/.bittensor/dashboard (saved dashboards)"),
     ("bt.hf-model", "opt_in:model-caches", "medium", "Hugging Face hub cache, per model"),
     ("bt.subtensor-target", "opt_in:builds", "medium", "target/ of a subtensor checkout"),
+    (
+        "bt.localnet-state",
+        "opt_in:localnet",
+        "medium",
+        "/tmp/{one,two,three}/chains/bittensor/db (localnet.sh; not while a node runs)",
+    ),
+    ("bt.node-chain-data", "report", "high", "node-subtensor default --base-path"),
     ("bt.neuron-data", "report", "high", "~/.bittensor/miners (logs and validator state)"),
     ("bt.unrecognized", "report", "high", "anything else in ~/.bittensor"),
     ("bt.wallets", "protected", "high", "~/.bittensor/wallets and any configured wallet_path"),

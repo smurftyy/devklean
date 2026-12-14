@@ -20,6 +20,23 @@ def _no_real_docker(monkeypatch):
     monkeypatch.setattr("devklean.docker_usage._find_docker", lambda: None)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_localnet(monkeypatch, tmp_path):
+    """Keep Devklean BT tests away from the real /tmp and process list.
+
+    ``localnet.sh`` writes to ``/tmp/one`` and so on, and the localnet rule
+    asks whether a ``node-subtensor`` process is running. Tests point the
+    localnet root at their own directory and report no running node unless
+    they inject something else.
+    """
+    monkeypatch.setattr(
+        "devklean.ecosystems.bittensor.locations.LOCALNET_TMP_ROOT", str(tmp_path / "tmp")
+    )
+    monkeypatch.setattr(
+        "devklean.ecosystems.bittensor.processes.running_node_pids", lambda proc="/proc": set()
+    )
+
+
 @pytest.fixture
 def utc_timezone(monkeypatch):
     """Pin the local timezone to UTC for deterministic timestamp formatting.

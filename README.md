@@ -214,7 +214,8 @@ Delete 3 directories (~834.0 MB)? (y/N) y
 
 `devklean-bt` finds the disk space that `btcli`, the `bittensor` SDK, miners
 and validators leave behind: chain metadata caches, debug logs and exports,
-Hugging Face models and subtensor build output. Wallets and keys are never
+Hugging Face models, subtensor build output and local network chain state. It
+also reports the size of a synced node's chain data. Wallets and keys are never
 touched, and every item goes through the same trash and history path as
 `devklean clean`.
 
@@ -223,6 +224,7 @@ devklean-bt scan                  # read-only report
 devklean-bt clean --dry-run       # show the plan
 devklean-bt clean                 # move the safe items to the trash
 devklean-bt clean --include model-caches --include builds --root ~/code
+devklean-bt clean --include localnet  # localnet.sh chain databases, when no node runs
 ```
 
 See [docs/devklean-bt.md](docs/devklean-bt.md) for the rules, the wallet
