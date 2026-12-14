@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `examples/scan.schema.json` now documents the existing `permission_errors`
   field and the new `docker` object.
 
+### Changed
+
+- `history` shows an `ARCHIVED` column with the number of items in each
+  operation that went to the trash as compressed archives, and a new
+  `--verbose` flag lists every item with its archive file name and extract
+  command. `history --json` (output version 1.1) adds `compressed_count` and
+  a per-item `items` list with archive details to each operation.
+- `restore` lists recently compressed items with the archive name to look for
+  in the trash and the command that extracts it (#15).
+
 ## [1.2.0] - 2026-11-29
 
 ### Added
