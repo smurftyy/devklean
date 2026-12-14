@@ -109,6 +109,53 @@ def test_refuses_when_too_large_to_check(home):
     assert _rule(guard, cache) == "key_scan_incomplete"
 
 
+def test_refuses_when_a_subdirectory_cannot_be_read(guard, home, monkeypatch):
+    cache = home / ".bittensor" / "runtime-cache"
+    locked = cache / "locked"
+    locked.mkdir()
+    real_scandir = os.scandir
+
+    def scandir(path):
+        if os.fspath(path) == str(locked):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    violation = guard.validate(str(cache))
+    assert violation is not None
+    assert violation.rule == "key_scan_incomplete"
+    assert "could not be read" in violation.message
+
+
+def test_refuses_when_an_entry_type_cannot_be_read(guard, home, monkeypatch):
+    cache = home / ".bittensor" / "runtime-cache"
+    real_scandir = os.scandir
+
+    class _Entry:
+        def __init__(self, entry):
+            self._entry = entry
+            self.name = entry.name
+            self.path = entry.path
+
+        def is_dir(self, follow_symlinks=True):
+            raise OSError(5, "Input/output error", self.path)
+
+    class _Listing:
+        def __init__(self, path):
+            self._inner = real_scandir(path)
+
+        def __enter__(self):
+            return (_Entry(entry) for entry in self._inner.__enter__())
+
+        def __exit__(self, *exc):
+            return self._inner.__exit__(*exc)
+
+    monkeypatch.setattr(os, "scandir", _Listing)
+    violation = guard.validate(str(cache))
+    assert violation is not None
+    assert violation.rule == "key_scan_incomplete"
+
+
 @pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
 def test_symlink_to_wallet_is_refused(guard, home, tmp_path):
     link = tmp_path / "innocent-cache"

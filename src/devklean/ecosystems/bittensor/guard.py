@@ -107,6 +107,12 @@ class BittensorSafetyValidator(SafetyValidator):
                     "key_scan_incomplete",
                     "it is too large to check for wallet keys, so it is left alone",
                 )
+            if found is _UNREADABLE:
+                return self._refuse(
+                    path,
+                    "key_scan_incomplete",
+                    "part of it could not be read to check for wallet keys, so it is left alone",
+                )
             if found is not None:
                 return self._refuse(
                     path, "contains_key_material", f"it contains wallet key material ({found})"
@@ -115,7 +121,11 @@ class BittensorSafetyValidator(SafetyValidator):
         return None
 
     def _find_key_material(self, path: str) -> object:
-        """Return the first key file/dir below ``path``, None, or the budget sentinel."""
+        """Return the first key file/dir below ``path``, None, or a sentinel.
+
+        The sentinels are ``_BUDGET_EXCEEDED`` and ``_UNREADABLE``; both mean the
+        subtree was not fully checked and the path must be refused.
+        """
         seen = 0
         stack = [path]
         while stack:
@@ -129,12 +139,14 @@ class BittensorSafetyValidator(SafetyValidator):
                         if _is_key_name(entry.name):
                             return entry.path
                         try:
-                            if entry.is_dir(follow_symlinks=False):
-                                stack.append(entry.path)
+                            is_dir = entry.is_dir(follow_symlinks=False)
                         except OSError:
-                            pass
+                            return _UNREADABLE
+                        if is_dir:
+                            stack.append(entry.path)
             except OSError:
-                pass
+                # An unreadable subtree may hold a key, so the check fails closed.
+                return _UNREADABLE
         return None
 
     @staticmethod
@@ -143,3 +155,4 @@ class BittensorSafetyValidator(SafetyValidator):
 
 
 _BUDGET_EXCEEDED = object()
+_UNREADABLE = object()

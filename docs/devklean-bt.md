@@ -90,7 +90,8 @@ protected system directories, symlinks) and then refuses any path that:
    `evmkeys`);
 5. is a directory that contains key material anywhere below it, for example a
    wallet copied into a cache directory;
-6. is too large to search for key material within the scan budget.
+6. cannot be fully searched for key material, because it exceeds the scan
+   budget or part of it cannot be read.
 
 Paths are compared after resolving symlinks. Configured wallet paths are read
 from `wallet_path` in `btcli.json` (`BTCLI_CONFIG`), `config.yml`
