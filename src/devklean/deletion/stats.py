@@ -102,9 +102,13 @@ def compute_stats(records: Sequence[StoredDeletionMetadata]) -> CleanupStats:
         else:
             run_ids.add(record.run_id)
 
-        reclaimed += record.item.size
-        if record.status == STATUS_PARTIAL:
+        # A partial deletion left the original directory on disk (only its
+        # archive reached the trash), so its size was not reclaimed.
+        is_partial = record.status == STATUS_PARTIAL
+        if is_partial:
             partial += 1
+        else:
+            reclaimed += record.item.size
 
         archive = record.archive
         if archive is not None and archive.compressed:
@@ -114,7 +118,8 @@ def compute_stats(records: Sequence[StoredDeletionMetadata]) -> CleanupStats:
 
         totals = by_type.setdefault(record.item.display_name, [0, 0])
         totals[0] += 1
-        totals[1] += record.item.size
+        if not is_partial:
+            totals[1] += record.item.size
 
     breakdown = tuple(
         TypeBreakdown(name=name, item_count=count, size=size)

@@ -89,12 +89,14 @@ def test_compute_stats_mixed_artifact_types() -> None:
 
     assert stats.operation_count == 4  # r1, r2 and two legacy records
     assert stats.item_count == 5
-    assert stats.reclaimed_size == 1100
+    # The partial record "c" left its original on disk, so its 200 bytes are
+    # not reclaimed; it still counts as an item and towards its type's count.
+    assert stats.reclaimed_size == 900
     assert stats.compressed_count == 1
     assert stats.archive_size == 40
     assert stats.partial_count == 1
     assert [(t.name, t.item_count, t.size) for t in stats.by_type] == [
-        ("Node.js", 2, 700),
+        ("Node.js", 2, 500),
         ("Python venv", 2, 350),
         ("Rust target", 1, 50),
     ]

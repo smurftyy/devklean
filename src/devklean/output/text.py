@@ -203,8 +203,8 @@ class TextRenderer:
 
         if all_time.partial_count:
             c.warning(
-                "Partial deletions left the original directory on disk; "
-                "run `devklean history --verbose` to find them."
+                "Partial deletions left the original directory on disk, so their "
+                "size is not counted as reclaimed; run `devklean history` to find them."
             )
         c.detail(
             "Sizes are measured before cleaning; the space returns to your disk "
