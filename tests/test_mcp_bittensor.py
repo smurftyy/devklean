@@ -13,7 +13,12 @@ mcp = pytest.importorskip("mcp")
 import anyio  # noqa: E402
 from mcp import Client  # noqa: E402
 
-from bittensor_helpers import ENV_VARS, make_home, make_subtensor_checkout  # noqa: E402
+from bittensor_helpers import (  # noqa: E402
+    COLDKEY_BYTES,
+    ENV_VARS,
+    make_home,
+    make_subtensor_checkout,
+)
 from devklean.ecosystems.base import Action, Finding  # noqa: E402
 from devklean.ecosystems.bittensor import cli as bt_cli  # noqa: E402
 from devklean.mcp import cli as mcp_cli  # noqa: E402
@@ -66,10 +71,10 @@ def _tools(server) -> dict:
     return {tool.name: tool for tool in anyio.run(main)}
 
 
-def _call(server, arguments: dict) -> dict:
+def _call(server, arguments: dict, tool: str = "bittensor_scan") -> dict:
     async def main():
         async with Client(server) as client:
-            return await client.call_tool("bittensor_scan", arguments)
+            return await client.call_tool(tool, arguments)
 
     result = anyio.run(main)
     assert not result.is_error
@@ -78,7 +83,9 @@ def _call(server, arguments: dict) -> dict:
 
 def test_tool_is_absent_by_default(tmp_path: Path) -> None:
     server = create_server(make_adapter(make_workspace(tmp_path)))
-    assert "bittensor_scan" not in _tools(server)
+    tools = _tools(server)
+    assert "bittensor_scan" not in tools
+    assert "bittensor_doctor" not in tools
 
 
 def test_tool_is_read_only(tmp_path: Path) -> None:
@@ -136,3 +143,33 @@ def test_subtensor_checkouts_are_found_under_the_allowed_roots(
 def test_cli_flag_is_parsed() -> None:
     assert mcp_cli.build_parser().parse_args(["--bittensor"]).bittensor is True
     assert mcp_cli.build_parser().parse_args([]).bittensor is False
+
+
+def test_doctor_tool_is_read_only(tmp_path: Path) -> None:
+    server = create_server(make_adapter(make_workspace(tmp_path)), bittensor=True)
+    tool = _tools(server)["bittensor_doctor"]
+    assert tool.annotations is not None
+    assert tool.annotations.read_only_hint is True
+    assert tool.annotations.open_world_hint is False
+    assert set(tool.input_schema.get("properties", {})) == set()
+
+
+def test_doctor_reports_without_key_contents(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from devklean.ecosystems.bittensor import wallet_check
+
+    monkeypatch.setattr(wallet_check, "_disk_issue", lambda node_base: [])
+    coldkey = next(home.rglob("coldkey"))
+    coldkey.write_bytes(COLDKEY_BYTES)
+    before = sorted(str(p) for p in home.rglob("*"))
+    server = create_server(make_adapter(make_workspace(tmp_path)), bittensor=True)
+
+    payload = _call(server, {}, tool="bittensor_doctor")
+
+    assert payload["schema"] == "devklean-bt-doctor/1"
+    assert payload["home"] == str(home)
+    assert "coldkey_unencrypted" in {i["code"] for i in payload["issues"]}
+    assert COLDKEY_BYTES.decode() not in str(payload)
+    assert coldkey.read_bytes() == COLDKEY_BYTES
+    assert sorted(str(p) for p in home.rglob("*")) == before

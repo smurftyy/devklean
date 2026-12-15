@@ -19,6 +19,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from devklean._version import __version__
+from devklean.ecosystems.bittensor.cli import doctor_report as bittensor_doctor_report
 from devklean.ecosystems.bittensor.cli import scan_report as bittensor_scan_report
 from devklean.formatting import format_size
 from devklean.mcp.adapter import (
@@ -45,8 +46,9 @@ INSTRUCTIONS = (
 BITTENSOR_INSTRUCTIONS = (
     " bittensor_scan reports Bittensor clutter (SDK and btcli caches, logs, "
     "subtensor builds, local chain data, subtensor Docker images and volumes) and "
-    "the wallets it protects. It is read-only: tell the user to run "
-    "`devklean-bt clean` in a terminal to act on it."
+    "the wallets it protects. bittensor_doctor checks wallets for key files other "
+    "users can read or change and for an unencrypted coldkey. Both are read-only: "
+    "tell the user to run `devklean-bt clean` or the suggested fixes in a terminal."
 )
 
 _READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -172,6 +174,18 @@ def create_server(adapter: DevkleanAdapter, *, bittensor: bool = False) -> MCPSe
             `devklean-bt clean` in a terminal.
             """
             return bittensor_scan_report(roots=adapter.roots.roots, docker=docker)
+
+        @server.tool(title="Check Bittensor wallet safety", annotations=_READ_ONLY)
+        def bittensor_doctor() -> dict[str, Any]:
+            """Check the user's Bittensor wallets for unsafe settings.
+
+            Reports private key files that other users can read or change, public
+            key files or wallet directories that other users can change, an
+            unencrypted coldkey, wallets inside a Git repository, and free disk
+            space for a node. Key contents are never returned. Nothing is changed;
+            each warning carries a fix for the user to run.
+            """
+            return bittensor_doctor_report()
 
     def ask_user_to_confirm(
         scan_id: str,

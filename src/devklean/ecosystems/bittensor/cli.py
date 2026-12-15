@@ -4,6 +4,7 @@ Usage::
 
     devklean-bt scan [--root PATH ...] [--no-docker] [--json]
     devklean-bt clean [--root PATH ...] [--include GROUP ...] [--dry-run] [--yes] [--json]
+    devklean-bt doctor [--json]
     devklean-bt rules [--json]
 
 ``scan`` only reads; it also asks the ``docker`` CLI for subtensor images and
@@ -11,7 +12,8 @@ volumes, which are reported and never removed. ``clean`` moves the selected
 items to the OS trash through devklean's own deletion pipeline
 (``devklean.deletion.delete_items``), behind ``BittensorSafetyValidator``;
 they show up in ``devklean history``. Wallets and configuration are never
-selected and the validator refuses them even if they were.
+selected and the validator refuses them even if they were. ``doctor`` checks
+wallet permissions and encryption and changes nothing.
 """
 
 from __future__ import annotations
@@ -31,10 +33,13 @@ from devklean.ecosystems.bittensor.detect import OPT_IN_GROUPS, discover, select
 from devklean.ecosystems.bittensor.docker import docker_findings
 from devklean.ecosystems.bittensor.guard import BittensorSafetyValidator
 from devklean.ecosystems.bittensor.locations import configured_wallet_paths, resolve
+from devklean.ecosystems.bittensor.wallet_check import WARNING, Issue
+from devklean.ecosystems.bittensor.wallet_check import check as check_wallets
 from devklean.formatting import format_size
 from devklean.output.console import Console
 
 JSON_SCHEMA = "devklean-bt/1"
+DOCTOR_SCHEMA = "devklean-bt-doctor/1"
 
 _SECTIONS = (
     (Action.CLEAN, "Safe to clean"),
@@ -105,6 +110,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     clean.add_argument("--dry-run", action="store_true", help="Show the plan; change nothing.")
     clean.add_argument("-y", "--yes", action="store_true", help="Skip the y/N prompt.")
+
+    doctor = sub.add_parser(
+        "doctor",
+        help="Check wallets for unsafe permissions or an unencrypted coldkey. Read-only.",
+    )
+    doctor.add_argument("--json", action="store_true", help="Print JSON instead of text.")
 
     rules = sub.add_parser("rules", help="Print the rule table.")
     rules.add_argument("--json", action="store_true", help="Print JSON instead of text.")
@@ -298,6 +309,45 @@ def _clean_payload(
     }
 
 
+def doctor_report(home: str | None = None) -> dict[str, object]:
+    """The ``devklean-bt doctor --json`` payload (schema ``devklean-bt-doctor/1``)."""
+    home = os.path.abspath(home or os.path.expanduser("~"))
+    issues = check_wallets(home)
+    return {
+        "schema": DOCTOR_SCHEMA,
+        "version": __version__,
+        "home": home,
+        "warnings": sum(1 for i in issues if i.level == WARNING),
+        "issues": [i.to_dict() for i in issues],
+    }
+
+
+def _render_doctor(issues: Sequence[Issue], home: str, console: Console) -> None:
+    console.plain(console.paint("Devklean BT doctor", "bold") + " - wallet safety")
+    warnings = [i for i in issues if i.level == WARNING]
+    for issue in issues:
+        console.plain("")
+        marker = "!" if issue.level == WARNING else "-"
+        console.plain(f"{marker} {issue.message}")
+        console.detail(f"    {_short(issue.path, home)}")
+        if issue.fix:
+            console.detail(f"    Fix: {issue.fix}")
+    console.plain("")
+    if warnings:
+        console.info(f"{len(warnings)} warning(s). devklean changed nothing.")
+    else:
+        console.info("No wallet problems found.")
+
+
+def _run_doctor(args: argparse.Namespace, home: str, out: TextIO) -> int:
+    payload = doctor_report(home)
+    if args.json:
+        out.write(json.dumps(payload, indent=2) + "\n")
+    else:
+        _render_doctor(check_wallets(home), home, Console(stream=out))
+    return 1 if payload["warnings"] else 0
+
+
 def _run_rules(args: argparse.Namespace, out: TextIO) -> int:
     if args.json:
         rows = [{"rule_id": r, "action": a, "risk": k, "location": loc} for r, a, k, loc in RULES]
@@ -325,6 +375,8 @@ def run(
     ask = input_fn if input_fn is not None else input
     if args.command == "scan":
         return _run_scan(args, home, out)
+    if args.command == "doctor":
+        return _run_doctor(args, home, out)
     if args.command == "clean":
         return _run_clean(args, home, out, err, ask)
     return _run_rules(args, out)

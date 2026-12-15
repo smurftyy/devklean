@@ -226,6 +226,7 @@ devklean-bt clean --dry-run       # show the plan
 devklean-bt clean                 # move the safe items to the trash
 devklean-bt clean --include model-caches --include builds --root ~/code
 devklean-bt clean --include localnet  # localnet.sh chain databases, when no node runs
+devklean-bt doctor                # check wallets for readable keys or an unencrypted coldkey
 ```
 
 See [docs/devklean-bt.md](docs/devklean-bt.md) for the rules, the wallet
@@ -352,6 +353,7 @@ devklean-mcp --root ~/code       # stdio server; --root is repeatable
 | `history` | Previous cleanup operations, newest first. Read-only. |
 | `clean` | Moves directories from a recent scan to the trash. Dry run by default. |
 | `bittensor_scan` | Only with `--bittensor`. Same data as `devklean-bt scan --json`. Read-only; see [Devklean BT](docs/devklean-bt.md). |
+| `bittensor_doctor` | Only with `--bittensor`. Same data as `devklean-bt doctor --json`. Read-only. |
 
 **Safety model**
 

@@ -51,6 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `devklean-mcp --bittensor` adds a read-only `bittensor_scan` tool that
   returns the `devklean-bt scan --json` payload, with subtensor checkouts
   looked for under the server's `--root` directories.
+- `devklean-bt doctor` checks Bittensor wallets for key files other users can
+  read or change, an unencrypted coldkey and wallets inside a Git repository,
+  and reports free disk space for a node. It is read-only, prints a fix for
+  each warning and exits with status 1 when it finds one. `--json` emits the
+  `devklean-bt-doctor/1` schema, and `devklean-mcp --bittensor` exposes the
+  same report as a read-only `bittensor_doctor` tool.
 
 ### Changed
 

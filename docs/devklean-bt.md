@@ -26,6 +26,9 @@ devklean-bt clean --include model-caches --include builds --root ~/code
 devklean-bt clean --include localnet   # chain databases left by scripts/localnet.sh
 devklean-bt clean --yes --json         # non-interactive; --json requires --yes or --dry-run
 
+devklean-bt doctor                     # check wallets for unsafe settings (read-only)
+devklean-bt doctor --json              # machine-readable (schema "devklean-bt-doctor/1")
+
 devklean-bt rules                      # print the rule table
 python -m devklean.ecosystems.bittensor rules   # same, without the console script
 ```
@@ -44,7 +47,8 @@ under the server's `--root` directories, and takes one argument, `docker`
 (default true), to include or skip the Docker report. It reads your home
 directory as `devklean-bt scan` does, which is why it is off unless you pass
 the flag. It cleans nothing; the agent is told to point you to
-`devklean-bt clean`.
+`devklean-bt clean`. The same flag adds `bittensor_doctor`, which takes no
+arguments and returns the `devklean-bt doctor --json` payload.
 
 ```bash
 claude mcp add --transport stdio devklean -- devklean-mcp --root ~/code --bittensor
@@ -149,6 +153,28 @@ Paths are compared after resolving symlinks. Configured wallet paths are read
 from `wallet_path` in `btcli.json` (`BTCLI_CONFIG`), `config.yml`
 (`BTCLI_CONFIG_PATH`) and `btcli.yaml`.
 
+## Wallet safety check (`devklean-bt doctor`)
+
+`doctor` reads the wallets under `~/.bittensor/wallets` and any configured
+`wallet_path`, and reports settings that put keys at risk. It changes nothing:
+each warning comes with a command for you to run. It never reads more of a key
+file than its first few bytes and never prints key contents. It exits with
+status 1 when it finds a warning, so it can gate a script.
+
+| Check | Level | Why |
+| --- | --- | --- |
+| `key_file_permissions` | warning | A coldkey, hotkey or EVM key that other users can read or change. `btcli` writes key files with mode `0600`. Fix: `chmod 600`. |
+| `writable_by_others` | warning | A public key file or a wallet directory that other users can change, so a key could be swapped. Public key files may stay readable. Fix: `chmod 600` for a file, `chmod 700` for a directory. |
+| `coldkey_unencrypted` | warning | A coldkey stored without a password. Fix: re-create it from its mnemonic with `btcli wallet regen-coldkey` and set a password. |
+| `wallet_in_git_repo` | warning | The wallets directory is inside a Git working tree, where a commit could publish keys. |
+| `permissions_not_checked` | info | On Windows, POSIX mode bits do not describe access, so the permission checks are skipped. |
+| `disk_space` | info | Free space where a node keeps its chain data, against the roughly 128 GB a lite node needs. |
+
+Hotkeys are normally stored without a password, so only the coldkey is checked
+for encryption. A key file is treated as encrypted when it starts with
+`$NACL`, `$ANSIBLE_VAULT` or `gAAAAA`, the prefixes `btwallet` recognises.
+Symbolic links inside a wallet are not followed.
+
 ## Sources
 
 Locations were taken from the published package sources and official
@@ -171,7 +197,14 @@ documentation, not guessed:
 - `sc-cli` 0.55.0, `sc-service` 0.55.0 and `directories` 5.0.1: the default
   base path (`BasePath::from_project`, `ProjectDirs::data_local_dir`) and what
   `purge-chain` removes.
-- Bittensor documentation, "Running a node": lite and archive disk sizes.
+- Bittensor documentation, "Running a node": lite and archive disk sizes, and
+  the 128 GB figure `doctor` compares free space against.
+- `btwallet` (opentensor/btwallet at `5d63be5`), `src/keyfile.rs`: key files
+  written with mode `0600` and the encrypted-keyfile prefixes. `bittensor`
+  11.3.11 `keyfiles.py` writes key files with `0600` and wallet directories
+  with `0700`.
+- `btcli wallet regen-coldkey`, present in both `bittensor` 11.3.11 and
+  `bittensor-cli` 9.23.2.
 - Bittensor local development documentation and the subtensor repository:
   `node-subtensor` package and `target/` build output.
 
