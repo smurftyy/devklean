@@ -34,6 +34,12 @@ package that owns it, not inferred:
   ``%LOCALAPPDATA%\\node-subtensor\\data`` on Windows. Chain state lives in
   ``<base>/chains/<chain id>/``, and ``purge-chain`` removes its ``db``
   directory.
+- ``pm2`` 7.1.4 (process manager many miners and validators run under):
+  ``paths.js`` (``PM2_HOME``, default ``~/.pm2``; process logs in
+  ``$PM2_HOME/logs``, ``PM2_DEFAULT_LOG_PATH``; daemon log
+  ``$PM2_HOME/pm2.log``, ``PM2_LOG_FILE_PATH``) and ``lib/Common.js`` /
+  ``lib/God.js`` (``<app>-out.log`` and ``<app>-error.log``, with ``-<pm_id>``
+  before ``.log`` unless ``merge_logs`` is set).
 - ``huggingface_hub`` environment-variable reference: ``HF_HUB_CACHE``
   defaults to ``$HF_HOME/hub``; ``HF_HOME`` defaults to
   ``$XDG_CACHE_HOME/huggingface`` when ``XDG_CACHE_HOME`` is set, else
@@ -105,6 +111,9 @@ class Locations:
     node_base: str  # default --base-path of node-subtensor
     localnet_dirs: tuple[str, ...]  # localnet.sh --base-path directories ("" root: none)
     localnet_pid_file: str
+    pm2_home: str  # PM2_HOME, default ~/.pm2
+    pm2_logs: str  # process logs, $PM2_HOME/logs
+    pm2_daemon_log: str  # pm2's own log, $PM2_HOME/pm2.log
 
 
 def _expand(path: str, home: str) -> str:
@@ -158,6 +167,8 @@ def resolve(
     else:
         hf_root = os.path.join(home, ".cache", "huggingface")
 
+    pm2_home = pick("PM2_HOME", os.path.join(home, ".pm2"))
+
     tmp = LOCALNET_TMP_ROOT if tmp_root is None else os.path.abspath(tmp_root)
     if platform.startswith("win"):
         localnet_dirs: tuple[str, ...] = ()
@@ -180,6 +191,9 @@ def resolve(
         node_base=default_node_base(home, env, platform),
         localnet_dirs=localnet_dirs,
         localnet_pid_file=env.get("LOCALNET_PID_FILE") or os.path.join(tmp, LOCALNET_PID_FILE_NAME),
+        pm2_home=pm2_home,
+        pm2_logs=pick("PM2_DEFAULT_LOG_PATH", os.path.join(pm2_home, "logs")),
+        pm2_daemon_log=pick("PM2_LOG_FILE_PATH", os.path.join(pm2_home, "pm2.log")),
     )
 
 

@@ -57,6 +57,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each warning and exits with status 1 when it finds one. `--json` emits the
   `devklean-bt-doctor/1` schema, and `devklean-mcp --bittensor` exposes the
   same report as a read-only `bittensor_doctor` tool.
+- Devklean BT finds pm2 logs. Rotated archives from pm2-logrotate and
+  logrotate are cleaned with `--include pm2-logs`; live process logs and
+  `pm2.log` are reported with the `pm2 flush` command that empties them,
+  because pm2 keeps them open. `PM2_HOME`, `PM2_DEFAULT_LOG_PATH` and
+  `PM2_LOG_FILE_PATH` are honoured. Long groups in the text report show their
+  largest items and a count of the rest.
 
 ### Changed
 

@@ -14,6 +14,9 @@ ENV_VARS = (
     "HF_HUB_CACHE",
     "XDG_CACHE_HOME",
     "CARGO_TARGET_DIR",
+    "PM2_HOME",
+    "PM2_DEFAULT_LOG_PATH",
+    "PM2_LOG_FILE_PATH",
 )
 
 COLDKEY_BYTES = b'{"crypto": "encrypted coldkey, must survive"}'

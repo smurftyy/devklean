@@ -45,7 +45,8 @@ INSTRUCTIONS = (
 
 BITTENSOR_INSTRUCTIONS = (
     " bittensor_scan reports Bittensor clutter (SDK and btcli caches, logs, "
-    "subtensor builds, local chain data, subtensor Docker images and volumes) and "
+    "subtensor builds, local chain data, pm2 logs, subtensor Docker images and "
+    "volumes) and "
     "the wallets it protects. bittensor_doctor checks wallets for key files other "
     "users can read or change and for an unencrypted coldkey. Both are read-only: "
     "tell the user to run `devklean-bt clean` or the suggested fixes in a terminal."

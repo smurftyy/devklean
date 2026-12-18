@@ -24,6 +24,7 @@ devklean-bt clean                      # move the "safe to clean" items to the t
 devklean-bt clean --include exports    # also clean debug exports and saved dashboards
 devklean-bt clean --include model-caches --include builds --root ~/code
 devklean-bt clean --include localnet   # chain databases left by scripts/localnet.sh
+devklean-bt clean --include pm2-logs   # rotated pm2 log archives (live logs are kept)
 devklean-bt clean --yes --json         # non-interactive; --json requires --yes or --dry-run
 
 devklean-bt doctor                     # check wallets for unsafe settings (read-only)
@@ -75,10 +76,12 @@ Every finding has one of four actions:
 | `bt.hf-model`         | opt_in: `model-caches` | medium | each `models--*`, `datasets--*`, `spaces--*` entry of the Hugging Face hub cache |
 | `bt.subtensor-target` | opt_in: `builds`     | medium | `target/` of a subtensor checkout found under `--root` |
 | `bt.localnet-state`   | opt_in: `localnet`   | medium | `/tmp/one`, `/tmp/two`, `/tmp/three`: `chains/bittensor/db` (Linux and macOS) |
+| `bt.pm2-rotated-log`  | opt_in: `pm2-logs`   | low    | pm2 log archives in `~/.pm2/logs` (`PM2_DEFAULT_LOG_PATH`) and `pm2`/`agent` archives in `~/.pm2` (`PM2_HOME`) |
 | `bt.node-chain-data`  | report               | high   | the default `--base-path` of `node-subtensor` |
 | `bt.docker-image`     | report               | medium | subtensor images in Docker (`scan` only) |
 | `bt.docker-volume`    | report               | high or medium | subtensor chain volumes in Docker (`scan` only) |
 | `bt.neuron-data`      | report               | high   | `~/.bittensor/miners` (neuron logs and validator state) |
+| `bt.pm2-log`          | report               | medium | live pm2 process logs in `~/.pm2/logs` and the daemon log `~/.pm2/pm2.log` (`PM2_LOG_FILE_PATH`) |
 | `bt.unrecognized`     | report               | high   | any other entry in `~/.bittensor` |
 | `bt.wallets`          | protected            | high   | `~/.bittensor/wallets` and every configured `wallet_path` |
 | `bt.user-data`        | protected            | high   | `config.yml`, `btcli.yaml`, `btcli.json`, `btcli_*`, `bittensor.db`, `extension_bridge.*` |
@@ -106,6 +109,21 @@ Notes on specific rules:
   `/proc`). If any `node-subtensor` process is running, including one inside a
   Docker container, or the list cannot be read, the database is only reported.
   Localnet state is not looked for on Windows, where the script does not run.
+- **pm2 logs.** Many miners and validators run under pm2, which writes each
+  process's output to `<app>-out.log` and `<app>-error.log` in
+  `$PM2_HOME/logs` (with `-<pm_id>` before `.log` for cluster instances) and
+  its own log to `$PM2_HOME/pm2.log`. pm2 keeps those files open, so moving
+  one to the trash would not free its space; they are reported with the
+  `pm2 flush <app>` command that empties them in place (`pm2 flush` with no
+  name also empties `pm2.log`). Rotated archives are offered under
+  `--include pm2-logs`: pm2-logrotate's `<name>__<date>.log` (and `.log.gz`
+  with `compress`), and the numbered (`.log.1`, `.log.2.gz`) and dated
+  (`.log-YYYYMMDD`) names that logrotate gives files under the configuration
+  `pm2 logrotate` writes. In `$PM2_HOME` itself only archives of `pm2.log` and
+  `agent.log` are offered; `dump.pm2`, module configuration and every other
+  file are left alone. pm2 runs other software too, so the group is opt-in.
+  A log whose `out_file` or `error_file` points outside the logs directory is
+  not found.
 - **Node chain data.** Without `--base-path`, `node-subtensor` keeps its chain
   in `$XDG_DATA_HOME/node-subtensor` (default `~/.local/share/node-subtensor`)
   on Linux, `~/Library/Application Support/node-subtensor` on macOS and
@@ -199,6 +217,14 @@ documentation, not guessed:
   `purge-chain` removes.
 - Bittensor documentation, "Running a node": lite and archive disk sizes, and
   the 128 GB figure `doctor` compares free space against.
+- `pm2` 7.1.4: `paths.js` (`PM2_HOME`, `PM2_DEFAULT_LOG_PATH`,
+  `PM2_LOG_FILE_PATH`), `lib/Common.js` and `lib/God.js` (log file names),
+  `lib/API/LogManagement.js` (`pm2 flush`) and
+  `lib/templates/logrotate.d/pm2` (the logrotate configuration). pm2
+  documentation, "Log Management".
+- `pm2-logrotate` 3.0.1, `app.js`: archive names, `compress`, and rotation of
+  `pm2.log` and `agent.log`.
+- logrotate manual: `dateext` and its default `-%Y%m%d` format.
 - `btwallet` (opentensor/btwallet at `5d63be5`), `src/keyfile.rs`: key files
   written with mode `0600` and the encrypted-keyfile prefixes. `bittensor`
   11.3.11 `keyfiles.py` writes key files with `0600` and wallet directories

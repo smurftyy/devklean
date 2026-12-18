@@ -23,11 +23,15 @@ bt.hf-model                     opt_in     medium  Hugging Face hub cache entrie
 bt.subtensor-target             opt_in     medium  subtensor checkout ``target/``
 bt.localnet-state               opt_in     medium  localnet.sh chain database
 bt.node-chain-data              report     high    node-subtensor default base path
+bt.pm2-rotated-log              opt_in     low     log archive made by pm2-logrotate
+                                                   or logrotate
+bt.pm2-log                      report     medium  live pm2 process or daemon log
 ==============================  =========  ======  ==============================
 
 ``opt_in`` groups: ``exports`` (debug export, dashboards), ``model-caches``
 (Hugging Face hub entries), ``builds`` (subtensor ``target/``) and
-``localnet`` (local network chain databases).
+``localnet`` (local network chain databases) and ``pm2-logs`` (rotated pm2
+log archives).
 
 ``bt.localnet-state`` is downgraded to ``report`` whenever a
 ``node-subtensor`` process is running or the process list cannot be read.
@@ -36,6 +40,7 @@ bt.node-chain-data              report     high    node-subtensor default base p
 from __future__ import annotations
 
 import os
+import re
 from typing import Callable, Iterable, Mapping
 
 from devklean.ecosystems.base import Action, Finding, path_size
@@ -50,7 +55,21 @@ from devklean.ecosystems.bittensor.locations import (
 )
 from devklean.signatures.registry import RiskLevel
 
-OPT_IN_GROUPS = ("exports", "model-caches", "builds", "localnet")
+OPT_IN_GROUPS = ("exports", "model-caches", "builds", "localnet", "pm2-logs")
+
+# Archives of a pm2 log. pm2-logrotate 3.0.1 renames ``<name>.log`` to
+# ``<name>__<date>.log`` (``.gz`` with ``compress``; the default date format
+# starts with the year); the logrotate config that
+# ``pm2 logrotate`` writes uses logrotate's numbered names (``.log.1``,
+# ``.log.2.gz``), and logrotate's ``dateext`` appends ``-YYYYMMDD[HH]``.
+_PM2_ROTATED = re.compile(r"(__\d.*\.log|\.log\.\d+|\.log-\d{8}(\d{2})?)(\.gz)?$")
+# pm2-logrotate also rotates pm2.log and agent.log in PM2_HOME itself.
+_PM2_HOME_LOGS = ("pm2", "agent")
+# pm2 names process logs <app>-out.log / <app>-error.log, with -<pm_id> before
+# .log unless merge_logs is set.
+_PM2_APP_LOG = re.compile(r"^(?P<app>.+)-(out|error)(-\d+)?\.log$")
+# Upper bound on directory entries read per pm2 directory.
+MAX_PM2_ENTRIES = 5000
 
 # Directories never descended into while looking for subtensor checkouts.
 _PRUNE_DIRS = frozenset(
@@ -378,6 +397,101 @@ def _node_base_findings(loc: Locations) -> list[Finding]:
     ]
 
 
+def _pm2_entries(directory: str) -> list[os.DirEntry[str]]:
+    if not _real_dir(directory):
+        return []
+    entries: list[os.DirEntry[str]] = []
+    try:
+        with os.scandir(directory) as it:
+            for entry in it:
+                if len(entries) >= MAX_PM2_ENTRIES:
+                    break
+                try:
+                    if entry.is_file(follow_symlinks=False):
+                        entries.append(entry)
+                except OSError:
+                    continue
+    except OSError:
+        return []
+    return sorted(entries, key=lambda e: e.name)
+
+
+def _pm2_rotated(path: str) -> Finding:
+    return _finding(
+        "bt.pm2-rotated-log",
+        path,
+        label="pm2 rotated log",
+        kind="log",
+        action=Action.OPT_IN,
+        risk=RiskLevel.LOW,
+        reason="An archive of a pm2 log made by pm2-logrotate or logrotate. pm2 no longer "
+        "writes to it.",
+        regenerate="Not regenerated: it is old log output. The live log keeps recording.",
+        opt_in="pm2-logs",
+    )
+
+
+def _pm2_findings(loc: Locations) -> list[Finding]:
+    """Rotated pm2 log archives (opt-in) and live pm2 logs (report only).
+
+    A live log is held open by pm2, so moving it to the trash would not free
+    its space; the finding names ``pm2 flush``, which empties it in place.
+    """
+    findings: list[Finding] = []
+    seen: set[str] = set()
+
+    def add(finding: Finding) -> None:
+        seen.add(os.path.normpath(finding.path))
+        findings.append(finding)
+
+    for entry in _pm2_entries(loc.pm2_logs):
+        path = os.path.normpath(entry.path)
+        if path == os.path.normpath(loc.pm2_daemon_log):
+            continue
+        if _PM2_ROTATED.search(entry.name):
+            add(_pm2_rotated(path))
+        elif entry.name.endswith(".log"):
+            match = _PM2_APP_LOG.match(entry.name)
+            target = match.group("app") if match else "<app>"
+            add(
+                _finding(
+                    "bt.pm2-log",
+                    path,
+                    label="pm2 process log",
+                    kind="log",
+                    action=Action.REPORT,
+                    risk=RiskLevel.MEDIUM,
+                    reason="The live log of a process run by pm2. pm2 keeps it open, so "
+                    "moving it would not free the space. Empty it with "
+                    f"`pm2 flush {target}`.",
+                    regenerate="pm2 keeps writing to it while the process runs.",
+                )
+            )
+
+    for entry in _pm2_entries(loc.pm2_home):
+        path = os.path.normpath(entry.path)
+        stem = entry.name.split("__", 1)[0].split(".log", 1)[0]
+        if path not in seen and stem in _PM2_HOME_LOGS and _PM2_ROTATED.search(entry.name):
+            add(_pm2_rotated(path))
+
+    daemon = os.path.normpath(loc.pm2_daemon_log)
+    if daemon not in seen and os.path.isfile(daemon) and not os.path.islink(daemon):
+        add(
+            _finding(
+                "bt.pm2-log",
+                daemon,
+                label="pm2 daemon log",
+                kind="log",
+                action=Action.REPORT,
+                risk=RiskLevel.MEDIUM,
+                reason="pm2's own log, held open by the pm2 daemon. `pm2 flush` with no "
+                "app name empties it along with every process log.",
+                regenerate="The pm2 daemon keeps writing to it.",
+            )
+        )
+    return findings
+
+
 def _is_subtensor_checkout(directory: str) -> bool:
     for manifest in _SUBTENSOR_MANIFESTS:
         try:
@@ -445,6 +559,7 @@ def discover(
     findings = _home_findings(loc, wallet_paths)
     findings.extend(_hf_findings(loc))
     findings.extend(_node_base_findings(loc))
+    findings.extend(_pm2_findings(loc))
     if any(_real_dir(base) for base in loc.localnet_dirs):
         check = node_pids or processes.running_node_pids
         findings.extend(_localnet_findings(loc, check()))

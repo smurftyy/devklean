@@ -41,6 +41,11 @@ from devklean.output.console import Console
 JSON_SCHEMA = "devklean-bt/1"
 DOCTOR_SCHEMA = "devklean-bt-doctor/1"
 
+# A rule with more items than this in one section shows only its largest few
+# in the text report (``--json`` always lists every item).
+_COLLAPSE_AFTER = 5
+_COLLAPSE_SHOW = 3
+
 _SECTIONS = (
     (Action.CLEAN, "Safe to clean"),
     (Action.OPT_IN, "Opt-in (cleaned only with --include GROUP)"),
@@ -62,10 +67,17 @@ RULES: tuple[tuple[str, str, str, str], ...] = (
         "medium",
         "/tmp/{one,two,three}/chains/bittensor/db (localnet.sh; not while a node runs)",
     ),
+    (
+        "bt.pm2-rotated-log",
+        "opt_in:pm2-logs",
+        "low",
+        "~/.pm2/logs and ~/.pm2: pm2-logrotate and logrotate archives",
+    ),
     ("bt.node-chain-data", "report", "high", "node-subtensor default --base-path"),
     ("bt.docker-image", "report", "medium", "subtensor Docker images (scan only, via docker CLI)"),
     ("bt.docker-volume", "report", "high", "subtensor Docker volumes (scan only, via docker CLI)"),
     ("bt.neuron-data", "report", "high", "~/.bittensor/miners (logs and validator state)"),
+    ("bt.pm2-log", "report", "medium", "live pm2 logs in ~/.pm2/logs and ~/.pm2/pm2.log"),
     ("bt.unrecognized", "report", "high", "anything else in ~/.bittensor"),
     ("bt.wallets", "protected", "high", "~/.bittensor/wallets and any configured wallet_path"),
     ("bt.user-data", "protected", "high", "config, address book, proxies, bridge token"),
@@ -144,7 +156,23 @@ def _render_findings(findings: Sequence[Finding], home: str, console: Console) -
         if action is not Action.PROTECTED:
             heading += f", {format_size(total)}"
         console.plain(console.paint(heading, "bold"))
+        by_rule: dict[str, list[Finding]] = {}
         for f in group:
+            by_rule.setdefault(f.rule_id, []).append(f)
+        shown: dict[str, int] = {}
+        for f in group:
+            members = by_rule[f.rule_id]
+            shown[f.rule_id] = shown.get(f.rule_id, 0) + 1
+            if len(members) > _COLLAPSE_AFTER and shown[f.rule_id] > _COLLAPSE_SHOW:
+                if shown[f.rule_id] == _COLLAPSE_SHOW + 1:
+                    rest = members[_COLLAPSE_SHOW:]
+                    total_rest = (
+                        ""
+                        if action is Action.PROTECTED
+                        else (f"{format_size(sum(g.size for g in rest)):>10}  ")
+                    )
+                    console.plain(f"  {total_rest}... and {len(rest)} more ({f.label})")
+                continue
             size = "" if action is Action.PROTECTED else f"{format_size(f.size):>10}  "
             tag = f" [--include {f.opt_in}]" if f.opt_in else ""
             console.plain(f"  {size}{_short(f.path, home)}")
