@@ -210,6 +210,24 @@ Delete 3 directories (~834.0 MB)? (y/N) y
 
 <!-- TODO: insert terminal recording GIF of interactive mode (`devklean clean -i`) here -->
 
+## Devklean BT (Bittensor)
+
+`devklean-bt` finds the disk space that `btcli`, the `bittensor` SDK, miners
+and validators leave behind: chain metadata caches, debug logs and exports,
+Hugging Face models and subtensor build output. Wallets and keys are never
+touched, and every item goes through the same trash and history path as
+`devklean clean`.
+
+```bash
+devklean-bt scan                  # read-only report
+devklean-bt clean --dry-run       # show the plan
+devklean-bt clean                 # move the safe items to the trash
+devklean-bt clean --include model-caches --include builds --root ~/code
+```
+
+See [docs/devklean-bt.md](docs/devklean-bt.md) for the rules, the wallet
+protection and the sources each location was taken from.
+
 ## Platform support
 
 `devklean` runs on **Linux, macOS, and Windows**. All core commands — `scan`,

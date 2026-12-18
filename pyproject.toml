@@ -57,6 +57,7 @@ dev = [
 
 [project.scripts]
 devklean = "devklean.cli.main:main"
+devklean-bt = "devklean.ecosystems.bittensor.cli:main"
 devklean-mcp = "devklean.mcp.cli:main"
 
 [project.urls]

@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `clean` accepts only ids from a recent scan, re-validates each item, is a dry run by default,
   requires `confirm`, asks the user through elicitation when the client supports it, and is
   capped per call. Closes #29 and #30.
+- Devklean BT: a `devklean-bt` command (`scan`, `clean`, `rules`) that finds
+  and cleans Bittensor clutter: the SDK runtime metadata cache, the
+  async-substrate-interface cache, btcli debug logs and exports, saved
+  dashboards, Hugging Face models (opt-in) and subtensor `target/` builds
+  (opt-in). Wallets, keys and btcli configuration are never cleaned;
+  `BittensorSafetyValidator` refuses any path inside or containing a wallet,
+  named like key material, or holding key material. Documented in
+  `docs/devklean-bt.md`.
 
 ### Changed
 
