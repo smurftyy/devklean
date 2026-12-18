@@ -47,8 +47,10 @@ def parse_since(value: str, *, now: datetime | None = None) -> datetime:
         current = now if now is not None else datetime.now(timezone.utc)
         return current - timedelta(**{_UNIT_TO_KWARG[unit]: amount})
 
+    # datetime.fromisoformat() accepts a trailing "Z" only from Python 3.11.
+    iso = text[:-1] + "+00:00" if text[-1:] in ("Z", "z") else text
     try:
-        parsed = datetime.fromisoformat(text)
+        parsed = datetime.fromisoformat(iso)
     except ValueError as exc:
         raise ValueError(
             f"invalid --since value {value!r}: use a window like 7d, 4w or 12h, "

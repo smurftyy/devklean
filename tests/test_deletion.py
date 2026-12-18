@@ -315,6 +315,33 @@ def test_delete_items_translates_failure_into_delete_failure(tmp_path: Path, mon
     assert "trash denied" in result.failed[0].error
 
 
+def test_delete_items_total_size_counts_only_items_moved_to_trash(
+    tmp_path: Path, monkeypatch
+) -> None:
+    moved = tmp_path / "a" / "node_modules"
+    stuck = tmp_path / "b" / "node_modules"
+    moved.mkdir(parents=True)
+    stuck.mkdir(parents=True)
+    trashed: list[str] = []
+
+    def _send(path) -> None:
+        if str(path) == str(stuck):
+            raise PermissionError("trash denied")
+        trashed.append(str(path))
+
+    monkeypatch.setattr("devklean.deletion.trash.send2trash", _send)
+
+    items = [
+        CleanableItem(str(moved), "node_modules", 300, "Node.js"),
+        CleanableItem(str(stuck), "node_modules", 700, "Node.js"),
+    ]
+    result = delete_items(items, 1000)
+
+    assert result.deleted == (str(moved),)
+    assert [f.path for f in result.failed] == [str(stuck)]
+    assert result.total_size == 300
+
+
 @dataclass
 class _RecordingRenderer:
     summary_calls: int = 0
