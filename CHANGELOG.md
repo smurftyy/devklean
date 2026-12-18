@@ -83,6 +83,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `restore` lists recently compressed items with the archive name to look for
   in the trash and the command that extracts it (#15).
 
+### Fixed
+
+- The size in the `clean` summary and in `devklean-bt clean` output (text and
+  `--json`) now counts only the items that reached the trash; items that
+  failed or were only partially removed are no longer included.
+- `stats --since` accepts ISO 8601 timestamps ending in `Z` on Python 3.8 to
+  3.10.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added
