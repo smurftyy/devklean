@@ -7,6 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
+### Added
+
+- `devklean stats` summarises cleanup activity from the deletion history:
+  space reclaimed, operation and item counts, compressed archives, partial
+  deletions and a breakdown by artifact type. `--since` adds a column for a
+  window (`7d`, `4w`, `12h` or an ISO date) and `--json` emits machine-readable
+  output (#28). Partial deletions, whose original directory is still on disk,
+  are counted but excluded from space reclaimed.
+- Read-only Docker disk usage in `scan`, `analyze` and `doctor` (#31).
+  devklean runs `docker system df --format json` with a 10-second timeout and
+  shows images, containers, local volumes and build cache with Docker's
+  reclaimable estimate. The figures are kept separate from the scan total and
+  the workspace health score, and devklean never removes Docker data. The
+  section is omitted when Docker is not installed or its daemon is not
+  running; `doctor` reports which. `scan --json` gains an optional `docker`
+  object. Disable with `docker = false` under `[defaults]`.
+- `examples/scan.schema.json` now documents the existing `permission_errors`
+  field and the new `docker` object.
+- MCP server (`devklean-mcp`, optional `devklean[mcp]` extra, Python 3.10+): exposes
+  `scan`, `explain`, `analyze`, `doctor` and `history` as read-only tools and a `clean` tool
+  that moves items to the trash. All paths are confined to the roots given with `--root`;
+  `clean` accepts only ids from a recent scan, re-validates each item, is a dry run by default,
+  requires `confirm`, asks the user through elicitation when the client supports it, and is
+  capped per call. Closes #29 and #30.
+- Devklean BT: a `devklean-bt` command (`scan`, `clean`, `rules`) that finds
+  and cleans Bittensor clutter: the SDK runtime metadata cache, the
+  async-substrate-interface cache, btcli debug logs and exports, saved
+  dashboards, Hugging Face models (opt-in) and subtensor `target/` builds
+  (opt-in). Wallets, keys and btcli configuration are never cleaned;
+  `BittensorSafetyValidator` refuses any path inside or containing a wallet,
+  named like key material, or holding key material. Documented in
+  `docs/devklean-bt.md`.
+- Devklean BT finds the chain databases left by subtensor's
+  `scripts/localnet.sh` (`/tmp/one`, `/tmp/two`, `/tmp/three`) and offers them
+  under `--include localnet`, but only when no `node-subtensor` process is
+  running; the guard checks the process list again at deletion time. It also
+  reports, without cleaning, the size of a node's chain data at the default
+  `--base-path`.
+- `devklean-bt scan` reports subtensor Docker images and chain volumes, with
+  the size Docker gives, through `docker system df -v`. They are never
+  removed; `--no-docker` skips the check.
+- `devklean-mcp --bittensor` adds a read-only `bittensor_scan` tool that
+  returns the `devklean-bt scan --json` payload, with subtensor checkouts
+  looked for under the server's `--root` directories.
+- `devklean-bt doctor` checks Bittensor wallets for key files other users can
+  read or change, an unencrypted coldkey and wallets inside a Git repository,
+  and reports free disk space for a node. It is read-only, prints a fix for
+  each warning and exits with status 1 when it finds one. `--json` emits the
+  `devklean-bt-doctor/1` schema, and `devklean-mcp --bittensor` exposes the
+  same report as a read-only `bittensor_doctor` tool.
+- Devklean BT finds pm2 logs. Rotated archives from pm2-logrotate and
+  logrotate are cleaned with `--include pm2-logs`; live process logs and
+  `pm2.log` are reported with the `pm2 flush` command that empties them,
+  because pm2 keeps them open. `PM2_HOME`, `PM2_DEFAULT_LOG_PATH` and
+  `PM2_LOG_FILE_PATH` are honoured. Long groups in the text report show their
+  largest items and a count of the rest.
+
+### Changed
+
+- The `clean` summary now reads "Moved N directories (~SIZE) to the trash."
+  followed by a reminder that the space is returned only when the trash is
+  emptied. When `--compress` was used, the summary instead reports how many
+  directories were compressed, that their originals were deleted, and the
+  total size of the archives kept in the trash. The previous wording
+  ("freed ~SIZE") did not distinguish the two cases.
+- README tagline replaced with a description of what devklean does.
+- `history` shows an `ARCHIVED` column with the number of items in each
+  operation that went to the trash as compressed archives, and a new
+  `--verbose` flag lists every item with its archive file name and extract
+  command. `history --json` (output version 1.1) adds `compressed_count` and
+  a per-item `items` list with archive details to each operation.
+- `restore` lists recently compressed items with the archive name to look for
+  in the trash and the command that extracts it (#15).
+
 ## [1.2.0] - 2026-11-29
 
 ### Added
@@ -153,7 +229,8 @@ First public pre-release.
   per-target sizing.
 - **Packaging** — distributable via `pip`/`pipx`; MIT licensed.
 
-[Unreleased]: https://github.com/smurftyy/devklean/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/smurftyy/devklean/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/smurftyy/devklean/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/smurftyy/devklean/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/smurftyy/devklean/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/smurftyy/devklean/compare/v1.0.1...v1.0.2

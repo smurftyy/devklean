@@ -1,5 +1,5 @@
 # devklean
-🧹 The ultimate developer cleanup utility.
+Safely reclaim disk space from regenerable dev artifacts, moved to the system trash, never `rm -rf`.
 
 [![CI](https://github.com/smurftyy/devklean/actions/workflows/ci.yml/badge.svg)](https://github.com/smurftyy/devklean/actions/workflows/ci.yml)
 [![PyPI version](https://img.shields.io/pypi/v/devklean.svg)](https://pypi.org/project/devklean/)
@@ -51,7 +51,8 @@ devklean clean --dry-run
 | `devklean analyze [PATH]` | Scan and report a signature-backed analysis: risk, staleness, structural issues, workspace health. |
 | `devklean explain PATH` | Explain what a single directory is, using the artifact-signature registry. |
 | `devklean restore` | Explain how to recover deleted items from your system trash. |
-| `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count). |
+| `devklean history` | Show previous cleanup operations (timestamp, size, strategy, item count, compressed archives). |
+| `devklean stats` | Summarise cleanup activity: space reclaimed, operations, items, compressed archives and a breakdown by artifact type. |
 | `devklean doctor` | Inspect and repair the deletion metadata store. |
 | `devklean --version` | Print the version. |
 
@@ -64,6 +65,16 @@ devklean scan                 # scan current directory
 devklean scan ~/projects      # scan a specific path
 devklean scan --json          # machine-readable output for tooling
 ```
+
+If Docker is installed and its daemon is running, `scan` also prints a
+**Docker** section with the output of `docker system df` (images, containers,
+local volumes, build cache) and how much Docker reports as reclaimable. This is
+read-only: devklean never removes Docker data, the figures are not added to the
+scan total, and nothing in that section is restorable from the trash. When
+Docker is not installed or not running, the section is omitted. In `--json`
+output the report appears under a `docker` key (see
+[`examples/scan.schema.json`](examples/scan.schema.json)). Set `docker = false`
+under `[defaults]` to turn this off.
 
 ### `clean`
 
@@ -98,7 +109,7 @@ Scans like `scan`/`clean`, then cross-references every cleanable directory again
 - **Recognized** — has a registry entry: shown with its risk tier, ecosystem, and a staleness estimate for its parent project (last git commit date, falling back to the newest source-file mtime).
 - **Not recognized** — no registry entry, so no risk/confidence verdict is given.
 
-It also flags project roots with conflicting package-manager lockfiles (e.g. both `package-lock.json` and `pnpm-lock.yaml` present) and prints an overall **workspace health** score from 0-100, weighted by recognized directories' risk and size. `analyze` never deletes anything — it's a read-only report.
+It also flags project roots with conflicting package-manager lockfiles (e.g. both `package-lock.json` and `pnpm-lock.yaml` present) and prints an overall **workspace health** score from 0-100, weighted by recognized directories' risk and size. `analyze` never deletes anything — it's a read-only report. When Docker disk usage is available it is listed at the end of the report, outside the health score.
 
 ### `explain`
 
@@ -126,17 +137,41 @@ devklean restore   # explains how to recover from the Recycle Bin / Trash
 If the item was deleted with `--compress`, what lands in trash is a `.tar.gz`
 (or `.tar.zst`, if `compress_format = "zstd"`) archive rather than the original
 directory — restore the archive from trash, then extract it to the original
-path yourself, e.g. `tar -xf <name>.tar.gz`. devklean does not decompress
+path yourself, e.g. `tar -xzf <name>.tar.gz`. devklean does not decompress
 automatically (yet).
+
+When your history contains compressed items, `restore` lists the most recent
+ones with the archive file name to look for in the trash and the exact command
+that extracts it. Archive names start with a dot (for example
+`.node_modules-9j53_3ut.tar.gz`), so enable hidden files in your file manager
+if it does not show them.
 
 Run `devklean history` to see what was removed and when.
 
 ### `history`
 
 ```bash
-devklean history          # human-readable table of past cleanups
-devklean history --json   # machine-readable
+devklean history            # human-readable table of past cleanups
+devklean history --verbose  # also list every item, its archive name and extract command
+devklean history --json     # machine-readable, including per-item archive details
 ```
+
+The `ARCHIVED` column counts items that went to the trash as compressed
+archives rather than as the original directory.
+
+### `stats`
+
+```bash
+devklean stats                 # all-time totals and a breakdown by artifact type
+devklean stats --since 30d     # add a column for the last 30 days (also 12h, 4w)
+devklean stats --since 2026-11-01
+devklean stats --json          # machine-readable
+```
+
+Reads the same deletion metadata as `history`. Sizes are measured before
+cleaning, and the space returns to your disk once you empty the trash.
+Restores from the trash happen outside devklean, so they are not counted.
+Corrupt metadata records are skipped and reported, as in `history`.
 
 ### `doctor`
 
@@ -144,6 +179,10 @@ devklean history --json   # machine-readable
 devklean doctor        # report corrupt metadata; prompt before removing it
 devklean doctor --yes  # remove corrupt records without prompting
 ```
+
+`doctor` also reports whether Docker disk usage can be read (installed, daemon
+running, or timed out) so a missing Docker section in `scan` or `analyze` can be
+explained.
 
 ## Usage example
 
@@ -165,10 +204,34 @@ Delete 3 directories (~834.0 MB)? (y/N) y
   ✓ /home/me/code/my-app/.venv
   ✓ /home/me/code/my-app/dist
 
-✓ Cleaned 3 directories, freed ~834.0 MB.
+✓ Moved 3 directories (~834.0 MB) to the trash.
+  Empty the trash to get the disk space back.
 ```
 
 <!-- TODO: insert terminal recording GIF of interactive mode (`devklean clean -i`) here -->
+
+## Devklean BT (Bittensor)
+
+`devklean-bt` finds the disk space that `btcli`, the `bittensor` SDK, miners
+and validators leave behind: chain metadata caches, debug logs and exports,
+Hugging Face models, subtensor build output, local network chain state and
+rotated pm2 logs. It also reports the size of a synced node's chain data and
+of subtensor Docker images and volumes. Wallets and keys are never
+touched, and every item goes through the same trash and history path as
+`devklean clean`.
+
+```bash
+devklean-bt scan                  # read-only report
+devklean-bt clean --dry-run       # show the plan
+devklean-bt clean                 # move the safe items to the trash
+devklean-bt clean --include model-caches --include builds --root ~/code
+devklean-bt clean --include localnet  # localnet.sh chain databases, when no node runs
+devklean-bt clean --include pm2-logs  # rotated pm2 miner and validator logs
+devklean-bt doctor                # check wallets for readable keys or an unencrypted coldkey
+```
+
+See [docs/devklean-bt.md](docs/devklean-bt.md) for the rules, the wallet
+protection and the sources each location was taken from.
 
 ## Platform support
 
@@ -204,6 +267,7 @@ compress = false             # compress eligible directories before trashing the
 compress_min_size = 10485760 # bytes; directories smaller than this are trashed uncompressed (default 10 MiB)
 compress_format = "gzip"     # "gzip" (stdlib, default) or "zstd" (needs the devklean[zstd] extra)
 theme = "default"            # "default" or "mono"
+docker = true                # report Docker disk usage (read-only) in scan, analyze and doctor
 confirm_threshold = 1073741824   # bytes; deletions >= this require typing DELETE (default 1 GiB)
 path = "."
 
@@ -264,6 +328,73 @@ compress_format = "zstd"
 If `compress_format = "zstd"` is set but the `zstandard` package isn't
 installed, devklean logs a warning and falls back to gzip rather than
 crashing.
+
+## Use with AI agents (MCP)
+
+<!-- mcp-name: io.github.smurftyy/devklean -->
+
+devklean ships an optional [Model Context Protocol](https://modelcontextprotocol.io) server, so
+AI agents and MCP clients can find, explain and clean development artifacts through devklean
+instead of shell commands. It needs Python 3.10+ (the MCP SDK's minimum); the CLI itself still
+supports 3.8+.
+
+```bash
+pipx install "devklean[mcp]"     # or: pip install "devklean[mcp]"
+devklean-mcp --root ~/code       # stdio server; --root is repeatable
+```
+
+**Tools**
+
+| Tool | What it does |
+| --- | --- |
+| `scan` | Same data as `devklean scan --json`, plus a `scan_id` and an `item_id` per directory. Read-only. |
+| `explain` | Same lookup as `devklean explain`. Read-only. |
+| `analyze` | Same report as `devklean analyze`: recognized and unrecognized artifacts, staleness, lockfile conflicts, health score. Read-only. |
+| `doctor` | Reports corrupt metadata records. Read-only: repair with `devklean doctor` in a terminal. |
+| `history` | Previous cleanup operations, newest first. Read-only. |
+| `clean` | Moves directories from a recent scan to the trash. Dry run by default. |
+| `bittensor_scan` | Only with `--bittensor`. Same data as `devklean-bt scan --json`. Read-only; see [Devklean BT](docs/devklean-bt.md). |
+| `bittensor_doctor` | Only with `--bittensor`. Same data as `devklean-bt doctor --json`. Read-only. |
+
+**Safety model**
+
+- Every path must resolve, after following symbolic links, inside an allowed root. Roots come
+  from `--root` (default: your home directory); the filesystem root and protected system
+  directories are refused as roots.
+- `clean` accepts only `item_id`s from a `scan_id` returned in the last 15 minutes
+  (`--scan-ttl`), never raw paths.
+- Before anything moves, each item is checked again: it still exists, is still inside the
+  roots, is not protected or a symbolic link, and has not grown by more than 10% (or 100 MiB)
+  since the scan. If any item fails, nothing is moved.
+- A real clean needs `dry_run: false` and `confirm: true`. When the client supports
+  elicitation, the server also asks the user to approve the listed items.
+- Each call is capped at 50 items (`--max-items`) and 10 GiB (`--max-gb`).
+- Items go to the system trash through the same pipeline as `devklean clean`, and are recorded
+  in `devklean history`. There is no permanent deletion.
+
+**Client setup**
+
+Claude Code:
+
+```bash
+claude mcp add --transport stdio devklean -- devklean-mcp --root ~/code
+```
+
+Clients that read an `mcpServers` JSON block (use absolute paths; `~` is not expanded there):
+
+```json
+{
+  "mcpServers": {
+    "devklean": {
+      "command": "devklean-mcp",
+      "args": ["--root", "/home/you/code"]
+    }
+  }
+}
+```
+
+Without a global install, `uvx --from "devklean[mcp]" devklean-mcp --root /home/you/code`
+runs the server in a temporary environment.
 
 ## Logs
 
