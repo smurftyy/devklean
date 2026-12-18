@@ -136,10 +136,13 @@ def delete_items(
             # the batch.
             failures.append(DeleteFailure(path=item.path, error=str(exc)))
 
+    # Report only what actually reached the trash: items that failed or were
+    # only partially removed are excluded from the size moved.
+    moved = set(deleted)
     result = DeleteResult(
         deleted=tuple(deleted),
         failed=tuple(failures) + blocked_failures,
-        total_size=safe_total,
+        total_size=sum(item.size for item in safe if item.path in moved),
         partial=tuple(partials),
         compressed=tuple(compressed),
     )

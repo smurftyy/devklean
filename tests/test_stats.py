@@ -62,6 +62,13 @@ def test_parse_since_iso_values_become_utc() -> None:
     assert parse_since("2026-11-01").tzinfo is not None
 
 
+@pytest.mark.parametrize("suffix", ["Z", "z"])
+def test_parse_since_accepts_utc_z_suffix(suffix: str) -> None:
+    assert parse_since(f"2026-11-01T09:30:00{suffix}") == datetime(
+        2026, 11, 1, 9, 30, tzinfo=timezone.utc
+    )
+
+
 @pytest.mark.parametrize("value", ["", "soon", "7", "7y", "-3d"])
 def test_parse_since_rejects_invalid_values(value: str) -> None:
     with pytest.raises(ValueError):
