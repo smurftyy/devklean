@@ -214,7 +214,9 @@ Delete 3 directories (~834.0 MB)? (y/N) y
 
 `devklean-bt` finds the disk space that `btcli`, the `bittensor` SDK, miners
 and validators leave behind: chain metadata caches, debug logs and exports,
-Hugging Face models and subtensor build output. Wallets and keys are never
+Hugging Face models, subtensor build output, local network chain state and
+rotated pm2 logs. It also reports the size of a synced node's chain data and
+of subtensor Docker images and volumes. Wallets and keys are never
 touched, and every item goes through the same trash and history path as
 `devklean clean`.
 
@@ -223,6 +225,9 @@ devklean-bt scan                  # read-only report
 devklean-bt clean --dry-run       # show the plan
 devklean-bt clean                 # move the safe items to the trash
 devklean-bt clean --include model-caches --include builds --root ~/code
+devklean-bt clean --include localnet  # localnet.sh chain databases, when no node runs
+devklean-bt clean --include pm2-logs  # rotated pm2 miner and validator logs
+devklean-bt doctor                # check wallets for readable keys or an unencrypted coldkey
 ```
 
 See [docs/devklean-bt.md](docs/devklean-bt.md) for the rules, the wallet
@@ -348,6 +353,8 @@ devklean-mcp --root ~/code       # stdio server; --root is repeatable
 | `doctor` | Reports corrupt metadata records. Read-only: repair with `devklean doctor` in a terminal. |
 | `history` | Previous cleanup operations, newest first. Read-only. |
 | `clean` | Moves directories from a recent scan to the trash. Dry run by default. |
+| `bittensor_scan` | Only with `--bittensor`. Same data as `devklean-bt scan --json`. Read-only; see [Devklean BT](docs/devklean-bt.md). |
+| `bittensor_doctor` | Only with `--bittensor`. Same data as `devklean-bt doctor --json`. Read-only. |
 
 **Safety model**
 

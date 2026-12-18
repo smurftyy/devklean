@@ -21,28 +21,55 @@ bt.wallets / bt.user-data       protected  high    keys, config, address book
 bt.unrecognized                 report     high    anything else in ~/.bittensor
 bt.hf-model                     opt_in     medium  Hugging Face hub cache entries
 bt.subtensor-target             opt_in     medium  subtensor checkout ``target/``
+bt.localnet-state               opt_in     medium  localnet.sh chain database
+bt.node-chain-data              report     high    node-subtensor default base path
+bt.pm2-rotated-log              opt_in     low     log archive made by pm2-logrotate
+                                                   or logrotate
+bt.pm2-log                      report     medium  live pm2 process or daemon log
 ==============================  =========  ======  ==============================
 
 ``opt_in`` groups: ``exports`` (debug export, dashboards), ``model-caches``
-(Hugging Face hub entries) and ``builds`` (subtensor ``target/``).
+(Hugging Face hub entries), ``builds`` (subtensor ``target/``) and
+``localnet`` (local network chain databases) and ``pm2-logs`` (rotated pm2
+log archives).
+
+``bt.localnet-state`` is downgraded to ``report`` whenever a
+``node-subtensor`` process is running or the process list cannot be read.
 """
 
 from __future__ import annotations
 
 import os
-from typing import Iterable, Mapping
+import re
+from typing import Callable, Iterable, Mapping
 
 from devklean.ecosystems.base import Action, Finding, path_size
+from devklean.ecosystems.bittensor import processes
 from devklean.ecosystems.bittensor.locations import (
     PROTECTED_BASE_ENTRIES,
     PROTECTED_BASE_PREFIX,
+    SUBTENSOR_CHAIN_ID,
     Locations,
     configured_wallet_paths,
     resolve,
 )
 from devklean.signatures.registry import RiskLevel
 
-OPT_IN_GROUPS = ("exports", "model-caches", "builds")
+OPT_IN_GROUPS = ("exports", "model-caches", "builds", "localnet", "pm2-logs")
+
+# Archives of a pm2 log. pm2-logrotate 3.0.1 renames ``<name>.log`` to
+# ``<name>__<date>.log`` (``.gz`` with ``compress``; the default date format
+# starts with the year); the logrotate config that
+# ``pm2 logrotate`` writes uses logrotate's numbered names (``.log.1``,
+# ``.log.2.gz``), and logrotate's ``dateext`` appends ``-YYYYMMDD[HH]``.
+_PM2_ROTATED = re.compile(r"(__\d.*\.log|\.log\.\d+|\.log-\d{8}(\d{2})?)(\.gz)?$")
+# pm2-logrotate also rotates pm2.log and agent.log in PM2_HOME itself.
+_PM2_HOME_LOGS = ("pm2", "agent")
+# pm2 names process logs <app>-out.log / <app>-error.log, with -<pm_id> before
+# .log unless merge_logs is set.
+_PM2_APP_LOG = re.compile(r"^(?P<app>.+)-(out|error)(-\d+)?\.log$")
+# Upper bound on directory entries read per pm2 directory.
+MAX_PM2_ENTRIES = 5000
 
 # Directories never descended into while looking for subtensor checkouts.
 _PRUNE_DIRS = frozenset(
@@ -293,6 +320,178 @@ def _hf_findings(loc: Locations) -> list[Finding]:
     return findings
 
 
+def _real_dir(path: str) -> bool:
+    return os.path.isdir(path) and not os.path.islink(path)
+
+
+def _localnet_findings(loc: Locations, node_pids: set[int] | None) -> list[Finding]:
+    """Chain databases left by ``scripts/localnet.sh``.
+
+    Only ``<base>/chains/bittensor/db`` is offered, which is exactly what
+    ``node-subtensor purge-chain`` (and so ``localnet.sh``) removes. Node keys
+    and the rest of the base path are left in place.
+    """
+    findings: list[Finding] = []
+    for base in loc.localnet_dirs:
+        db = os.path.join(base, "chains", SUBTENSOR_CHAIN_ID, "db")
+        if not (_real_dir(base) and _real_dir(os.path.dirname(db)) and _real_dir(db)):
+            continue
+        name = os.path.basename(base)
+        if node_pids is None:
+            action, reason = (
+                Action.REPORT,
+                "Chain database of a local subtensor network. devklean could not "
+                "read the process list to check that no node is using it, so it is "
+                "left alone.",
+            )
+        elif node_pids:
+            action, reason = (
+                Action.REPORT,
+                "Chain database of a local subtensor network. A node-subtensor "
+                "process is running and may have it open, so it is left alone. "
+                "Stop the node and scan again.",
+            )
+        else:
+            action, reason = (
+                Action.OPT_IN,
+                "Chain database of a local subtensor network started by "
+                "`scripts/localnet.sh`. No node-subtensor process is running. "
+                "This is what `node-subtensor purge-chain` removes; node keys are kept.",
+            )
+        findings.append(
+            _finding(
+                "bt.localnet-state",
+                db,
+                label=f"subtensor localnet chain data ({name})",
+                kind="chain-data",
+                action=action,
+                risk=RiskLevel.MEDIUM,
+                reason=reason,
+                regenerate="A fresh chain is created by the next `scripts/localnet.sh` "
+                "run (it purges this by default unless `--no-purge` is given).",
+                opt_in="localnet" if action is Action.OPT_IN else "",
+            )
+        )
+    return findings
+
+
+def _node_base_findings(loc: Locations) -> list[Finding]:
+    """A node's synced chain at the default ``--base-path``. Reported only."""
+    base = loc.node_base
+    if not _real_dir(os.path.join(base, "chains")):
+        return []
+    return [
+        _finding(
+            "bt.node-chain-data",
+            base,
+            label="subtensor node chain data",
+            kind="chain-data",
+            action=Action.REPORT,
+            risk=RiskLevel.HIGH,
+            reason="Default data directory of node-subtensor when it runs without "
+            "`--base-path`. It can hold a synced mainnet or testnet chain, which takes "
+            "a long time to sync again, so devklean only reports its size.",
+            regenerate="Synced again from the network; `node-subtensor purge-chain` "
+            "removes it deliberately.",
+        )
+    ]
+
+
+def _pm2_entries(directory: str) -> list[os.DirEntry[str]]:
+    if not _real_dir(directory):
+        return []
+    entries: list[os.DirEntry[str]] = []
+    try:
+        with os.scandir(directory) as it:
+            for entry in it:
+                if len(entries) >= MAX_PM2_ENTRIES:
+                    break
+                try:
+                    if entry.is_file(follow_symlinks=False):
+                        entries.append(entry)
+                except OSError:
+                    continue
+    except OSError:
+        return []
+    return sorted(entries, key=lambda e: e.name)
+
+
+def _pm2_rotated(path: str) -> Finding:
+    return _finding(
+        "bt.pm2-rotated-log",
+        path,
+        label="pm2 rotated log",
+        kind="log",
+        action=Action.OPT_IN,
+        risk=RiskLevel.LOW,
+        reason="An archive of a pm2 log made by pm2-logrotate or logrotate. pm2 no longer "
+        "writes to it.",
+        regenerate="Not regenerated: it is old log output. The live log keeps recording.",
+        opt_in="pm2-logs",
+    )
+
+
+def _pm2_findings(loc: Locations) -> list[Finding]:
+    """Rotated pm2 log archives (opt-in) and live pm2 logs (report only).
+
+    A live log is held open by pm2, so moving it to the trash would not free
+    its space; the finding names ``pm2 flush``, which empties it in place.
+    """
+    findings: list[Finding] = []
+    seen: set[str] = set()
+
+    def add(finding: Finding) -> None:
+        seen.add(os.path.normpath(finding.path))
+        findings.append(finding)
+
+    for entry in _pm2_entries(loc.pm2_logs):
+        path = os.path.normpath(entry.path)
+        if path == os.path.normpath(loc.pm2_daemon_log):
+            continue
+        if _PM2_ROTATED.search(entry.name):
+            add(_pm2_rotated(path))
+        elif entry.name.endswith(".log"):
+            match = _PM2_APP_LOG.match(entry.name)
+            target = match.group("app") if match else "<app>"
+            add(
+                _finding(
+                    "bt.pm2-log",
+                    path,
+                    label="pm2 process log",
+                    kind="log",
+                    action=Action.REPORT,
+                    risk=RiskLevel.MEDIUM,
+                    reason="The live log of a process run by pm2. pm2 keeps it open, so "
+                    "moving it would not free the space. Empty it with "
+                    f"`pm2 flush {target}`.",
+                    regenerate="pm2 keeps writing to it while the process runs.",
+                )
+            )
+
+    for entry in _pm2_entries(loc.pm2_home):
+        path = os.path.normpath(entry.path)
+        stem = entry.name.split("__", 1)[0].split(".log", 1)[0]
+        if path not in seen and stem in _PM2_HOME_LOGS and _PM2_ROTATED.search(entry.name):
+            add(_pm2_rotated(path))
+
+    daemon = os.path.normpath(loc.pm2_daemon_log)
+    if daemon not in seen and os.path.isfile(daemon) and not os.path.islink(daemon):
+        add(
+            _finding(
+                "bt.pm2-log",
+                daemon,
+                label="pm2 daemon log",
+                kind="log",
+                action=Action.REPORT,
+                risk=RiskLevel.MEDIUM,
+                reason="pm2's own log, held open by the pm2 daemon. `pm2 flush` with no "
+                "app name empties it along with every process log.",
+                regenerate="The pm2 daemon keeps writing to it.",
+            )
+        )
+    return findings
+
+
 def _is_subtensor_checkout(directory: str) -> bool:
     for manifest in _SUBTENSOR_MANIFESTS:
         try:
@@ -344,18 +543,26 @@ def discover(
     home: str | None = None,
     roots: Iterable[str] = (),
     env: Mapping[str, str] | None = None,
+    tmp_root: str | None = None,
+    node_pids: Callable[[], set[int] | None] | None = None,
 ) -> list[Finding]:
     """Return every Devklean BT finding for ``home`` and the project ``roots``.
 
     Findings are sorted: cleanable first, then opt-in, report, protected; by
-    size (largest first) within each group.
+    size (largest first) within each group. ``tmp_root`` and ``node_pids``
+    replace ``/tmp`` and the process check in tests.
     """
     env = os.environ if env is None else env
-    loc = resolve(home, env)
+    loc = resolve(home, env, tmp_root=tmp_root)
     wallet_paths = configured_wallet_paths(loc, env)
 
     findings = _home_findings(loc, wallet_paths)
     findings.extend(_hf_findings(loc))
+    findings.extend(_node_base_findings(loc))
+    findings.extend(_pm2_findings(loc))
+    if any(_real_dir(base) for base in loc.localnet_dirs):
+        check = node_pids or processes.running_node_pids
+        findings.extend(_localnet_findings(loc, check()))
     seen_targets: set[str] = set()
     for root in roots:
         for finding in _subtensor_findings(root):

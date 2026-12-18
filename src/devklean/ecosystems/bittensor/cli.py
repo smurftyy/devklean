@@ -2,15 +2,18 @@
 
 Usage::
 
-    devklean-bt scan [--root PATH ...] [--json]
+    devklean-bt scan [--root PATH ...] [--no-docker] [--json]
     devklean-bt clean [--root PATH ...] [--include GROUP ...] [--dry-run] [--yes] [--json]
+    devklean-bt doctor [--json]
     devklean-bt rules [--json]
 
-``scan`` only reads. ``clean`` moves the selected items to the OS trash through
-devklean's own deletion pipeline (``devklean.deletion.delete_items``), behind
-``BittensorSafetyValidator``; they show up in ``devklean history``. Wallets and
-configuration are never selected and the validator refuses them even if they
-were.
+``scan`` only reads; it also asks the ``docker`` CLI for subtensor images and
+volumes, which are reported and never removed. ``clean`` moves the selected
+items to the OS trash through devklean's own deletion pipeline
+(``devklean.deletion.delete_items``), behind ``BittensorSafetyValidator``;
+they show up in ``devklean history``. Wallets and configuration are never
+selected and the validator refuses them even if they were. ``doctor`` checks
+wallet permissions and encryption and changes nothing.
 """
 
 from __future__ import annotations
@@ -27,12 +30,21 @@ from devklean.config.models import DEFAULT_CONFIRM_THRESHOLD
 from devklean.deletion.trash import delete_items
 from devklean.ecosystems.base import Action, Finding
 from devklean.ecosystems.bittensor.detect import OPT_IN_GROUPS, discover, select_for_clean
+from devklean.ecosystems.bittensor.docker import docker_findings
 from devklean.ecosystems.bittensor.guard import BittensorSafetyValidator
 from devklean.ecosystems.bittensor.locations import configured_wallet_paths, resolve
+from devklean.ecosystems.bittensor.wallet_check import WARNING, Issue
+from devklean.ecosystems.bittensor.wallet_check import check as check_wallets
 from devklean.formatting import format_size
 from devklean.output.console import Console
 
 JSON_SCHEMA = "devklean-bt/1"
+DOCTOR_SCHEMA = "devklean-bt-doctor/1"
+
+# A rule with more items than this in one section shows only its largest few
+# in the text report (``--json`` always lists every item).
+_COLLAPSE_AFTER = 5
+_COLLAPSE_SHOW = 3
 
 _SECTIONS = (
     (Action.CLEAN, "Safe to clean"),
@@ -49,7 +61,23 @@ RULES: tuple[tuple[str, str, str, str], ...] = (
     ("bt.dashboards", "opt_in:exports", "low", "~/.bittensor/dashboard (saved dashboards)"),
     ("bt.hf-model", "opt_in:model-caches", "medium", "Hugging Face hub cache, per model"),
     ("bt.subtensor-target", "opt_in:builds", "medium", "target/ of a subtensor checkout"),
+    (
+        "bt.localnet-state",
+        "opt_in:localnet",
+        "medium",
+        "/tmp/{one,two,three}/chains/bittensor/db (localnet.sh; not while a node runs)",
+    ),
+    (
+        "bt.pm2-rotated-log",
+        "opt_in:pm2-logs",
+        "low",
+        "~/.pm2/logs and ~/.pm2: pm2-logrotate and logrotate archives",
+    ),
+    ("bt.node-chain-data", "report", "high", "node-subtensor default --base-path"),
+    ("bt.docker-image", "report", "medium", "subtensor Docker images (scan only, via docker CLI)"),
+    ("bt.docker-volume", "report", "high", "subtensor Docker volumes (scan only, via docker CLI)"),
     ("bt.neuron-data", "report", "high", "~/.bittensor/miners (logs and validator state)"),
+    ("bt.pm2-log", "report", "medium", "live pm2 logs in ~/.pm2/logs and ~/.pm2/pm2.log"),
     ("bt.unrecognized", "report", "high", "anything else in ~/.bittensor"),
     ("bt.wallets", "protected", "high", "~/.bittensor/wallets and any configured wallet_path"),
     ("bt.user-data", "protected", "high", "config, address book, proxies, bridge token"),
@@ -76,6 +104,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = sub.add_parser("scan", help="Show what Devklean BT finds. Read-only.")
     common(scan)
+    scan.add_argument(
+        "--no-docker",
+        action="store_true",
+        help="Do not ask Docker for subtensor images and volumes.",
+    )
 
     clean = sub.add_parser("clean", help="Move selected items to the OS trash.")
     common(clean)
@@ -89,6 +122,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     clean.add_argument("--dry-run", action="store_true", help="Show the plan; change nothing.")
     clean.add_argument("-y", "--yes", action="store_true", help="Skip the y/N prompt.")
+
+    doctor = sub.add_parser(
+        "doctor",
+        help="Check wallets for unsafe permissions or an unencrypted coldkey. Read-only.",
+    )
+    doctor.add_argument("--json", action="store_true", help="Print JSON instead of text.")
 
     rules = sub.add_parser("rules", help="Print the rule table.")
     rules.add_argument("--json", action="store_true", help="Print JSON instead of text.")
@@ -117,7 +156,23 @@ def _render_findings(findings: Sequence[Finding], home: str, console: Console) -
         if action is not Action.PROTECTED:
             heading += f", {format_size(total)}"
         console.plain(console.paint(heading, "bold"))
+        by_rule: dict[str, list[Finding]] = {}
         for f in group:
+            by_rule.setdefault(f.rule_id, []).append(f)
+        shown: dict[str, int] = {}
+        for f in group:
+            members = by_rule[f.rule_id]
+            shown[f.rule_id] = shown.get(f.rule_id, 0) + 1
+            if len(members) > _COLLAPSE_AFTER and shown[f.rule_id] > _COLLAPSE_SHOW:
+                if shown[f.rule_id] == _COLLAPSE_SHOW + 1:
+                    rest = members[_COLLAPSE_SHOW:]
+                    total_rest = (
+                        ""
+                        if action is Action.PROTECTED
+                        else (f"{format_size(sum(g.size for g in rest)):>10}  ")
+                    )
+                    console.plain(f"  {total_rest}... and {len(rest)} more ({f.label})")
+                continue
             size = "" if action is Action.PROTECTED else f"{format_size(f.size):>10}  "
             tag = f" [--include {f.opt_in}]" if f.opt_in else ""
             console.plain(f"  {size}{_short(f.path, home)}")
@@ -131,7 +186,9 @@ def _render_findings(findings: Sequence[Finding], home: str, console: Console) -
         )
 
 
-def _scan_payload(findings: Sequence[Finding], home: str) -> dict[str, object]:
+def _scan_payload(
+    findings: Sequence[Finding], home: str, docker: dict[str, object]
+) -> dict[str, object]:
     totals = {
         action.value: sum(f.size for f in findings if f.action is action)
         for action in (Action.CLEAN, Action.OPT_IN, Action.REPORT)
@@ -141,16 +198,49 @@ def _scan_payload(findings: Sequence[Finding], home: str) -> dict[str, object]:
         "version": __version__,
         "home": home,
         "totals": totals,
+        "docker": docker,
         "findings": [f.to_dict() for f in findings],
     }
 
 
+_ACTION_ORDER = {Action.CLEAN: 0, Action.OPT_IN: 1, Action.REPORT: 2, Action.PROTECTED: 3}
+
+
+def collect(
+    home: str, roots: Sequence[str] = (), *, docker: bool = True
+) -> tuple[list[Finding], dict[str, object]]:
+    """Run the scan: filesystem findings plus, if ``docker``, the Docker report.
+
+    Returns the sorted findings and the ``docker`` object of the JSON payload.
+    Read-only; shared by ``devklean-bt scan`` and the MCP ``bittensor_scan`` tool.
+    """
+    findings = discover(home=home, roots=roots)
+    if not docker:
+        return findings, {"checked": False, "note": "skipped with --no-docker"}
+    extra, note = docker_findings()
+    merged = sorted([*findings, *extra], key=lambda f: (_ACTION_ORDER[f.action], -f.size, f.path))
+    return merged, {"checked": not note, "note": note}
+
+
+def scan_report(
+    home: str | None = None, roots: Sequence[str] = (), *, docker: bool = True
+) -> dict[str, object]:
+    """The ``devklean-bt scan --json`` payload (schema ``devklean-bt/1``)."""
+    home = os.path.abspath(home or os.path.expanduser("~"))
+    findings, docker_info = collect(home, roots, docker=docker)
+    return _scan_payload(findings, home, docker_info)
+
+
 def _run_scan(args: argparse.Namespace, home: str, out: TextIO) -> int:
-    findings = discover(home=home, roots=args.root)
+    findings, docker = collect(home, args.root, docker=not args.no_docker)
     if args.json:
-        out.write(json.dumps(_scan_payload(findings, home), indent=2) + "\n")
+        out.write(json.dumps(_scan_payload(findings, home, docker), indent=2) + "\n")
     else:
-        _render_findings(findings, home, Console(stream=out))
+        console = Console(stream=out)
+        _render_findings(findings, home, console)
+        note = str(docker["note"])
+        if note and not args.no_docker and note != "Docker is not installed":
+            console.detail(f"Docker images and volumes were not checked: {note}.")
     return 0
 
 
@@ -247,6 +337,45 @@ def _clean_payload(
     }
 
 
+def doctor_report(home: str | None = None) -> dict[str, object]:
+    """The ``devklean-bt doctor --json`` payload (schema ``devklean-bt-doctor/1``)."""
+    home = os.path.abspath(home or os.path.expanduser("~"))
+    issues = check_wallets(home)
+    return {
+        "schema": DOCTOR_SCHEMA,
+        "version": __version__,
+        "home": home,
+        "warnings": sum(1 for i in issues if i.level == WARNING),
+        "issues": [i.to_dict() for i in issues],
+    }
+
+
+def _render_doctor(issues: Sequence[Issue], home: str, console: Console) -> None:
+    console.plain(console.paint("Devklean BT doctor", "bold") + " - wallet safety")
+    warnings = [i for i in issues if i.level == WARNING]
+    for issue in issues:
+        console.plain("")
+        marker = "!" if issue.level == WARNING else "-"
+        console.plain(f"{marker} {issue.message}")
+        console.detail(f"    {_short(issue.path, home)}")
+        if issue.fix:
+            console.detail(f"    Fix: {issue.fix}")
+    console.plain("")
+    if warnings:
+        console.info(f"{len(warnings)} warning(s). devklean changed nothing.")
+    else:
+        console.info("No wallet problems found.")
+
+
+def _run_doctor(args: argparse.Namespace, home: str, out: TextIO) -> int:
+    payload = doctor_report(home)
+    if args.json:
+        out.write(json.dumps(payload, indent=2) + "\n")
+    else:
+        _render_doctor(check_wallets(home), home, Console(stream=out))
+    return 1 if payload["warnings"] else 0
+
+
 def _run_rules(args: argparse.Namespace, out: TextIO) -> int:
     if args.json:
         rows = [{"rule_id": r, "action": a, "risk": k, "location": loc} for r, a, k, loc in RULES]
@@ -274,6 +403,8 @@ def run(
     ask = input_fn if input_fn is not None else input
     if args.command == "scan":
         return _run_scan(args, home, out)
+    if args.command == "doctor":
+        return _run_doctor(args, home, out)
     if args.command == "clean":
         return _run_clean(args, home, out, err, ask)
     return _run_rules(args, out)

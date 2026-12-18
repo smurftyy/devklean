@@ -41,6 +41,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `BittensorSafetyValidator` refuses any path inside or containing a wallet,
   named like key material, or holding key material. Documented in
   `docs/devklean-bt.md`.
+- Devklean BT finds the chain databases left by subtensor's
+  `scripts/localnet.sh` (`/tmp/one`, `/tmp/two`, `/tmp/three`) and offers them
+  under `--include localnet`, but only when no `node-subtensor` process is
+  running; the guard checks the process list again at deletion time. It also
+  reports, without cleaning, the size of a node's chain data at the default
+  `--base-path`.
+- `devklean-bt scan` reports subtensor Docker images and chain volumes, with
+  the size Docker gives, through `docker system df -v`. They are never
+  removed; `--no-docker` skips the check.
+- `devklean-mcp --bittensor` adds a read-only `bittensor_scan` tool that
+  returns the `devklean-bt scan --json` payload, with subtensor checkouts
+  looked for under the server's `--root` directories.
+- `devklean-bt doctor` checks Bittensor wallets for key files other users can
+  read or change, an unencrypted coldkey and wallets inside a Git repository,
+  and reports free disk space for a node. It is read-only, prints a fix for
+  each warning and exits with status 1 when it finds one. `--json` emits the
+  `devklean-bt-doctor/1` schema, and `devklean-mcp --bittensor` exposes the
+  same report as a read-only `bittensor_doctor` tool.
+- Devklean BT finds pm2 logs. Rotated archives from pm2-logrotate and
+  logrotate are cleaned with `--include pm2-logs`; live process logs and
+  `pm2.log` are reported with the `pm2 flush` command that empties them,
+  because pm2 keeps them open. `PM2_HOME`, `PM2_DEFAULT_LOG_PATH` and
+  `PM2_LOG_FILE_PATH` are honoured. Long groups in the text report show their
+  largest items and a count of the rest.
 
 ### Changed
 

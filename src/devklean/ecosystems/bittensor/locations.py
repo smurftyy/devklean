@@ -20,6 +20,26 @@ package that owns it, not inferred:
 - ``async-substrate-interface`` 2.2.1 (used by btcli v9 and many neurons):
   ``utils/cache.py`` (SQLite cache *file* at
   ``~/.cache/async-substrate-interface``, ``CACHE_LOCATION``).
+- ``subtensor`` (RaoFoundation/subtensor, ``development`` at 17c6919):
+  ``scripts/localnet.sh`` runs the local network's nodes with
+  ``--base-path /tmp/one``, ``/tmp/two`` and ``/tmp/three``, records their
+  PIDs in ``LOCALNET_PID_FILE`` (default ``/tmp/subtensor-localnet.pids``)
+  and purges state with ``node-subtensor purge-chain``; every chain spec uses
+  the id ``bittensor`` (``node/src/chain_spec/*.rs``).
+- ``sc-cli`` 0.55.0 / ``sc-service`` 0.55.0 / ``directories`` 5.0.1: without
+  ``--base-path`` a node uses ``ProjectDirs::from("", "", <executable>)``'s
+  ``data_local_dir``, which for ``node-subtensor`` is
+  ``$XDG_DATA_HOME/node-subtensor`` (``~/.local/share/node-subtensor``) on
+  Linux, ``~/Library/Application Support/node-subtensor`` on macOS and
+  ``%LOCALAPPDATA%\\node-subtensor\\data`` on Windows. Chain state lives in
+  ``<base>/chains/<chain id>/``, and ``purge-chain`` removes its ``db``
+  directory.
+- ``pm2`` 7.1.4 (process manager many miners and validators run under):
+  ``paths.js`` (``PM2_HOME``, default ``~/.pm2``; process logs in
+  ``$PM2_HOME/logs``, ``PM2_DEFAULT_LOG_PATH``; daemon log
+  ``$PM2_HOME/pm2.log``, ``PM2_LOG_FILE_PATH``) and ``lib/Common.js`` /
+  ``lib/God.js`` (``<app>-out.log`` and ``<app>-error.log``, with ``-<pm_id>``
+  before ``.log`` unless ``merge_logs`` is set).
 - ``huggingface_hub`` environment-variable reference: ``HF_HUB_CACHE``
   defaults to ``$HF_HOME/hub``; ``HF_HOME`` defaults to
   ``$XDG_CACHE_HOME/huggingface`` when ``XDG_CACHE_HOME`` is set, else
@@ -35,6 +55,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass
 from typing import Mapping
 
@@ -62,6 +83,16 @@ PROTECTED_BASE_ENTRIES = frozenset(
 # mixed with user-entered data, so the whole family is protected.
 PROTECTED_BASE_PREFIX = "btcli_"
 
+# subtensor's chain specs all use this id, so chain state is under
+# ``<base path>/chains/bittensor``.
+SUBTENSOR_CHAIN_ID = "bittensor"
+SUBTENSOR_EXECUTABLE = "node-subtensor"
+
+# ``scripts/localnet.sh`` hard-codes these base paths under /tmp.
+LOCALNET_NODE_DIRS = ("one", "two", "three")
+LOCALNET_TMP_ROOT = "/tmp"
+LOCALNET_PID_FILE_NAME = "subtensor-localnet.pids"
+
 
 @dataclass(frozen=True)
 class Locations:
@@ -77,6 +108,12 @@ class Locations:
     dashboards: str
     neuron_data: str
     hf_hub_cache: str
+    node_base: str  # default --base-path of node-subtensor
+    localnet_dirs: tuple[str, ...]  # localnet.sh --base-path directories ("" root: none)
+    localnet_pid_file: str
+    pm2_home: str  # PM2_HOME, default ~/.pm2
+    pm2_logs: str  # process logs, $PM2_HOME/logs
+    pm2_daemon_log: str  # pm2's own log, $PM2_HOME/pm2.log
 
 
 def _expand(path: str, home: str) -> str:
@@ -85,9 +122,36 @@ def _expand(path: str, home: str) -> str:
     return os.path.abspath(path)
 
 
-def resolve(home: str | None = None, env: Mapping[str, str] | None = None) -> Locations:
-    """Resolve every location, honouring the same overrides the tools honour."""
+def default_node_base(home: str, env: Mapping[str, str], platform: str) -> str:
+    """Return the base path ``node-subtensor`` uses when ``--base-path`` is not given."""
+    if platform.startswith("win"):
+        local = env.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+        return os.path.join(local, SUBTENSOR_EXECUTABLE, "data")
+    if platform == "darwin":
+        return os.path.join(home, "Library", "Application Support", SUBTENSOR_EXECUTABLE)
+    data_home = env.get("XDG_DATA_HOME", "")
+    # directories 5 ignores a relative XDG_DATA_HOME, as the XDG spec requires.
+    if not os.path.isabs(data_home):
+        data_home = os.path.join(home, ".local", "share")
+    return os.path.join(data_home, SUBTENSOR_EXECUTABLE)
+
+
+def resolve(
+    home: str | None = None,
+    env: Mapping[str, str] | None = None,
+    *,
+    platform: str | None = None,
+    tmp_root: str | None = None,
+) -> Locations:
+    """Resolve every location, honouring the same overrides the tools honour.
+
+    ``platform`` defaults to ``sys.platform`` and ``tmp_root`` to ``/tmp``,
+    the directory ``localnet.sh`` writes to. Both exist for tests. On Windows
+    there is no localnet (the script is bash and writes to ``/tmp``), so
+    ``localnet_dirs`` is empty.
+    """
     env = os.environ if env is None else env
+    platform = sys.platform if platform is None else platform
     home = os.path.abspath(home or os.path.expanduser("~"))
     base = os.path.join(home, ".bittensor")
 
@@ -103,6 +167,14 @@ def resolve(home: str | None = None, env: Mapping[str, str] | None = None) -> Lo
     else:
         hf_root = os.path.join(home, ".cache", "huggingface")
 
+    pm2_home = pick("PM2_HOME", os.path.join(home, ".pm2"))
+
+    tmp = LOCALNET_TMP_ROOT if tmp_root is None else os.path.abspath(tmp_root)
+    if platform.startswith("win"):
+        localnet_dirs: tuple[str, ...] = ()
+    else:
+        localnet_dirs = tuple(os.path.join(tmp, name) for name in LOCALNET_NODE_DIRS)
+
     return Locations(
         home=home,
         base=base,
@@ -116,6 +188,12 @@ def resolve(home: str | None = None, env: Mapping[str, str] | None = None) -> Lo
         dashboards=os.path.join(base, "dashboard"),
         neuron_data=os.path.join(base, "miners"),
         hf_hub_cache=pick("HF_HUB_CACHE", os.path.join(hf_root, "hub")),
+        node_base=default_node_base(home, env, platform),
+        localnet_dirs=localnet_dirs,
+        localnet_pid_file=env.get("LOCALNET_PID_FILE") or os.path.join(tmp, LOCALNET_PID_FILE_NAME),
+        pm2_home=pm2_home,
+        pm2_logs=pick("PM2_DEFAULT_LOG_PATH", os.path.join(pm2_home, "logs")),
+        pm2_daemon_log=pick("PM2_LOG_FILE_PATH", os.path.join(pm2_home, "pm2.log")),
     )
 
 

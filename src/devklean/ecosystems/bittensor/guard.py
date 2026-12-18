@@ -19,15 +19,20 @@ A path is refused when it:
    (``hotkeys``, ``evmkeys``), or a directory that holds one anywhere below
    it;
 5. is a directory too large to inspect within the entry budget, because
-   "could not check" must never mean "safe".
+   "could not check" must never mean "safe";
+6. is inside a local subtensor network's base path (``/tmp/one`` and so on)
+   while a ``node-subtensor`` process is running, or while the process list
+   cannot be read. This is checked again at deletion time, so a node started
+   after the scan or after the confirmation prompt still blocks the delete.
 """
 
 from __future__ import annotations
 
 import os
-from typing import Iterable
+from typing import Callable, Iterable
 
 from devklean.deletion.safety import SafetyValidator, SafetyViolation
+from devklean.ecosystems.bittensor import processes
 from devklean.ecosystems.bittensor.locations import (
     KEY_DIR_NAMES,
     KEY_FILE_NAMES,
@@ -69,9 +74,12 @@ class BittensorSafetyValidator(SafetyValidator):
         entry_budget: int = DEFAULT_ENTRY_BUDGET,
         allow_symlinks: bool = False,
         protected_paths: frozenset[str] | None = None,
+        node_pids: Callable[[], set[int] | None] | None = None,
     ) -> None:
         super().__init__(allow_symlinks=allow_symlinks, protected_paths=protected_paths)
         self._base = _norm(locations.base)
+        self._localnet = tuple(_norm(p) for p in locations.localnet_dirs)
+        self._node_pids = node_pids
         wallets = [locations.wallets, *extra_wallet_paths]
         self._wallets = tuple(dict.fromkeys(_norm(p) for p in wallets))
         self._entry_budget = entry_budget
@@ -98,6 +106,19 @@ class BittensorSafetyValidator(SafetyValidator):
 
         if _is_key_name(os.path.basename(real)):
             return self._refuse(path, "key_material", "it is wallet key material")
+
+        if any(_is_within(real, base) for base in self._localnet):
+            pids = (self._node_pids or processes.running_node_pids)()
+            if pids is None:
+                return self._refuse(
+                    path,
+                    "localnet_node_unknown",
+                    "devklean could not check whether a subtensor node is using it",
+                )
+            if pids:
+                return self._refuse(
+                    path, "localnet_node_running", "a node-subtensor process is running"
+                )
 
         if os.path.isdir(path) and not os.path.islink(path):
             found = self._find_key_material(path)
