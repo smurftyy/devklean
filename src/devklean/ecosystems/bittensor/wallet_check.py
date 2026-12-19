@@ -25,6 +25,14 @@ What is checked, and why:
 Permission checks use POSIX mode bits and are skipped on Windows, where access
 is governed by ACLs. Nothing here changes a file; fixes are printed as commands
 for the user to run.
+
+Results have three levels. ``warning`` is a problem found; ``incomplete``
+means part of a wallet could not be assessed (a directory that cannot be
+read, a key file that is a symbolic link, or more entries than the scan
+limits), so "no warnings" must not be read as "safe"; ``info`` is context.
+A wallets directory that is itself a symbolic link is followed, since moving
+wallets to another disk and linking them back is common; links inside a
+wallet are not followed.
 """
 
 from __future__ import annotations
@@ -43,6 +51,7 @@ from devklean.ecosystems.bittensor.locations import (
 )
 
 WARNING = "warning"
+INCOMPLETE = "incomplete"
 INFO = "info"
 
 ENCRYPTED_PREFIXES = (b"$NACL", b"$ANSIBLE_VAULT", b"gAAAAA")
@@ -59,7 +68,7 @@ MAX_KEYS_PER_DIR = 500
 class Issue:
     """One result of ``devklean-bt doctor``."""
 
-    level: str  # "warning" or "info"
+    level: str  # "warning", "incomplete" or "info"
     code: str
     path: str
     message: str
@@ -139,12 +148,47 @@ def _not_writable_by_others(path: str, label: str, posix: bool) -> list[Issue]:
     return []
 
 
-def _key_dir_entries(directory: str) -> list[str]:
+def _unreadable(path: str, what: str) -> Issue:
+    return Issue(
+        INCOMPLETE,
+        "unreadable",
+        path,
+        f"{what} could not be read, so it was not checked.",
+        "Run the check as the user that owns the wallet, or fix the directory's permissions.",
+    )
+
+
+def _listing(directory: str, limit: int, what: str) -> tuple[list[str], list[Issue]]:
+    """Sorted names in ``directory`` (dot-files skipped), capped at ``limit``.
+
+    Returns the issues that make the result incomplete: an unreadable
+    directory, or more entries than ``limit``.
+    """
     try:
-        names = sorted(os.listdir(directory))[:MAX_KEYS_PER_DIR]
+        names = sorted(n for n in os.listdir(directory) if not n.startswith("."))
     except OSError:
-        return []
-    return [n for n in names if not n.startswith(".")]
+        return [], [_unreadable(directory, what)]
+    if len(names) <= limit:
+        return names, []
+    return names[:limit], [
+        Issue(
+            INCOMPLETE,
+            "too_many_entries",
+            directory,
+            f"{what} has {len(names)} entries; only the first {limit} were checked.",
+        )
+    ]
+
+
+def _symlink_skipped(path: str, label: str) -> Issue:
+    return Issue(
+        INCOMPLETE,
+        "symlink_not_followed",
+        path,
+        f"{label} is a symbolic link; links inside a wallet are not followed, so the file "
+        "it points to was not checked.",
+        f"Check the target of '{path}' yourself, or replace the link with the file.",
+    )
 
 
 def _wallet_issues(wallet: str, posix: bool) -> list[Issue]:
@@ -154,7 +198,12 @@ def _wallet_issues(wallet: str, posix: bool) -> list[Issue]:
     coldkey = os.path.join(wallet, "coldkey")
     issues += _private_key_issues(coldkey, f"Coldkey of wallet '{name}'", posix)
     st = _lstat(coldkey)
-    if st is not None and stat.S_ISREG(st.st_mode) and _is_encrypted(coldkey) is False:
+    encrypted = _is_encrypted(coldkey) if st is not None and stat.S_ISREG(st.st_mode) else True
+    if st is not None and stat.S_ISLNK(st.st_mode):
+        issues.append(_symlink_skipped(coldkey, f"Coldkey of wallet '{name}'"))
+    elif encrypted is None:
+        issues.append(_unreadable(coldkey, f"Coldkey of wallet '{name}'"))
+    elif encrypted is False:
         issues.append(
             Issue(
                 WARNING,
@@ -176,9 +225,16 @@ def _wallet_issues(wallet: str, posix: bool) -> list[Issue]:
         if dst is None or not stat.S_ISDIR(dst.st_mode):
             continue
         issues += _not_writable_by_others(directory, f"{sub}/ of wallet '{name}'", posix)
-        for entry in _key_dir_entries(directory):
+        entries, partial = _listing(directory, MAX_KEYS_PER_DIR, f"{sub}/ of wallet '{name}'")
+        issues += partial
+        for entry in entries:
             path = os.path.join(directory, entry)
             label = f"{sub}/{entry} of wallet '{name}'"
+            est = _lstat(path)
+            if est is not None and stat.S_ISLNK(est.st_mode):
+                if not entry.endswith("pub.txt"):
+                    issues.append(_symlink_skipped(path, label))
+                continue
             if entry.endswith("pub.txt"):
                 issues += _not_writable_by_others(path, label, posix)
             else:
@@ -186,21 +242,32 @@ def _wallet_issues(wallet: str, posix: bool) -> list[Issue]:
     return issues
 
 
-def _wallet_dirs(root: str) -> list[str]:
-    st = _lstat(root)
-    if st is None or not stat.S_ISDIR(st.st_mode):
-        return []
+def _wallet_dirs(root: str) -> tuple[list[str], list[Issue]]:
+    """Wallet directories under ``root`` and the issues that limit the check.
+
+    ``root`` itself may be a symbolic link (it is followed); a wallet entry
+    that is a link is reported, not followed.
+    """
     try:
-        names = sorted(os.listdir(root))[:MAX_WALLETS]
+        st = os.stat(root)
+    except FileNotFoundError:
+        return [], []
     except OSError:
-        return []
+        return [], [_unreadable(root, "The wallets directory")]
+    if not stat.S_ISDIR(st.st_mode):
+        return [], []
+    names, issues = _listing(root, MAX_WALLETS, "The wallets directory")
     found = []
     for name in names:
         path = os.path.join(root, name)
         wst = _lstat(path)
-        if wst is not None and stat.S_ISDIR(wst.st_mode):
+        if wst is None:
+            issues.append(_unreadable(path, f"Wallet '{name}'"))
+        elif stat.S_ISLNK(wst.st_mode):
+            issues.append(_symlink_skipped(path, f"Wallet '{name}'"))
+        elif stat.S_ISDIR(wst.st_mode):
             found.append(path)
-    return found
+    return found, issues
 
 
 def _disk_issue(node_base: str) -> list[Issue]:
@@ -246,10 +313,21 @@ def check(
 
     issues: list[Issue] = []
     for root in roots:
-        wallets = _wallet_dirs(root)
+        wallets, partial = _wallet_dirs(root)
+        issues += partial
         if not wallets:
             continue
-        repo = _inside_git_work_tree(root)
+        if os.path.islink(root):
+            issues.append(
+                Issue(
+                    INFO,
+                    "wallets_symlinked",
+                    root,
+                    f"The wallets directory is a symbolic link to {os.path.realpath(root)}; "
+                    "the wallets there were checked.",
+                )
+            )
+        repo = _inside_git_work_tree(os.path.realpath(root))
         if repo:
             issues.append(
                 Issue(
@@ -263,7 +341,10 @@ def check(
                 )
             )
         for wallet in wallets:
-            issues += _wallet_issues(wallet, posix)
+            try:
+                issues += _wallet_issues(wallet, posix)
+            except OSError:
+                issues.append(_unreadable(wallet, f"Wallet '{os.path.basename(wallet)}'"))
 
     if not posix:
         issues.append(
@@ -276,5 +357,6 @@ def check(
             )
         )
     issues += _disk_issue(loc.node_base)
-    issues.sort(key=lambda i: (i.level != WARNING, i.path, i.code))
+    rank = {WARNING: 0, INCOMPLETE: 1, INFO: 2}
+    issues.sort(key=lambda i: (rank.get(i.level, 3), i.path, i.code))
     return issues

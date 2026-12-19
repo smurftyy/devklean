@@ -1,0 +1,38 @@
+$ devklean-bt scan --no-docker
+Devklean BT - Bittensor clutter
+
+Safe to clean: 2 item(s), 41.5 KB
+     40.0 KB  ~/.cache/async-substrate-interface
+      async-substrate-interface cache. SQLite cache of chain queries written by async-substrate-interface (used by btcli v9 and many neurons).
+      1.5 KB  ~/.bittensor/debug.txt
+      btcli debug log. Debug output of the last btcli v9 command; overwritten on every run.
+
+Opt-in (cleaned only with --include GROUP): 8 item(s), 25.7 MB
+      7.6 MB  ~/.cache/huggingface/hub/models--example--tiny-model
+      Hugging Face model: example/tiny-model [--include model-caches]. Downloaded by miners/validators (and any other Hugging Face tool on this machine). Large, and slow to download again.
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-12_00-00-00.log
+      pm2 rotated log [--include pm2-logs]. An archive of a pm2 log made by pm2-logrotate or logrotate. pm2 no longer writes to it.
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-13_00-00-00.log
+      pm2 rotated log [--include pm2-logs]. An archive of a pm2 log made by pm2-logrotate or logrotate. pm2 no longer writes to it.
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-14_00-00-00.log
+      pm2 rotated log [--include pm2-logs]. An archive of a pm2 log made by pm2-logrotate or logrotate. pm2 no longer writes to it.
+     10.3 MB  ... and 4 more (pm2 rotated log)
+
+Report only (never cleaned): 3 item(s), 428.7 KB
+    395.8 KB  ~/.pm2/logs/sn1-miner-out.log
+      pm2 process log. The live log of a process run by pm2. pm2 keeps it open, so moving it would not free the space. Empty it with `pm2 flush sn1-miner`.
+     26.4 KB  ~/.pm2/logs/sn1-miner-error.log
+      pm2 process log. The live log of a process run by pm2. pm2 keeps it open, so moving it would not free the space. Empty it with `pm2 flush sn1-miner`.
+      6.6 KB  ~/.pm2/pm2.log
+      pm2 daemon log. pm2's own log, held open by the pm2 daemon. `pm2 flush` with no app name empties it along with every process log.
+
+Protected (never touched): 3 item(s)
+  ~/.bittensor/bittensor.db
+      Bittensor configuration and user data. Configuration, address book, proxies or bridge token.
+  ~/.bittensor/config.yml
+      Bittensor configuration and user data. Configuration, address book, proxies or bridge token.
+  ~/.bittensor/wallets
+      Wallets (keys). Coldkeys and hotkeys. Never touched; not even sized.
+
+• `devklean-bt clean` moves 2 item(s) (~41.5 KB) to the trash.
+exit=0
