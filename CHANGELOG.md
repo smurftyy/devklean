@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `devklean-bt doctor` now distinguishes a clean result from one it could not
+  complete. A wallets directory, wallet, key directory or coldkey that cannot
+  be read, a wallet or key file that is a symbolic link, and more entries than
+  the 500-per-directory limit are reported at a new `incomplete` level; the
+  command then exits with status 2 instead of 0, and `--json` adds `status`
+  and an `incomplete` count. A wallets directory that is itself a symbolic
+  link is now followed instead of being skipped.
+- `devklean-bt doctor` lists the installed versions of `bittensor`,
+  `bittensor-cli`, `async-substrate-interface` and pm2 next to the versions
+  Devklean BT's rules were checked against, and marks a different major or
+  minor version. Nothing is executed to find them (`tools` in `--json`).
+
+### Added
+
+- A documented validation run of Devklean BT against the real `bittensor`
+  11.3.11 and `bittensor-cli` 9.23.2 tools, with its raw output, in
+  `docs/devklean-bt.md` and `docs/validation/2026-12-19/`.
+
 ## [1.3.0] - 2026-12-18
 
 ### Added

@@ -212,13 +212,18 @@ Delete 3 directories (~834.0 MB)? (y/N) y
 
 ## Devklean BT (Bittensor)
 
+Bittensor-aware disk hygiene and wallet safety checks for developers who run
+subnet miners, validators or local chains.
+
 `devklean-bt` finds the disk space that `btcli`, the `bittensor` SDK, miners
 and validators leave behind: chain metadata caches, debug logs and exports,
 Hugging Face models, subtensor build output, local network chain state and
 rotated pm2 logs. It also reports the size of a synced node's chain data and
 of subtensor Docker images and volumes. Wallets and keys are never
 touched, and every item goes through the same trash and history path as
-`devklean clean`.
+`devklean clean`. `devklean-bt doctor` checks wallets for key files other users
+can read, an unencrypted coldkey and wallets inside a Git repository, and says
+when it could not check everything.
 
 ```bash
 devklean-bt scan                  # read-only report
@@ -227,11 +232,13 @@ devklean-bt clean                 # move the safe items to the trash
 devklean-bt clean --include model-caches --include builds --root ~/code
 devklean-bt clean --include localnet  # localnet.sh chain databases, when no node runs
 devklean-bt clean --include pm2-logs  # rotated pm2 miner and validator logs
-devklean-bt doctor                # check wallets for readable keys or an unencrypted coldkey
+devklean-bt doctor                # wallet safety check; exit 0 ok, 1 warnings, 2 incomplete
 ```
 
 See [docs/devklean-bt.md](docs/devklean-bt.md) for the rules, the wallet
-protection and the sources each location was taken from.
+protection, the sources each location was taken from, and a
+[validation run](docs/devklean-bt.md#validation-run) against the real
+`bittensor` and `bittensor-cli` tools.
 
 ## Platform support
 
