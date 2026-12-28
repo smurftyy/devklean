@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-28
+
 ### Changed
 
 - `devklean-bt doctor` now distinguishes a clean result from one it could not
@@ -15,17 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the 500-per-directory limit are reported at a new `incomplete` level; the
   command then exits with status 2 instead of 0, and `--json` adds `status`
   and an `incomplete` count. A wallets directory that is itself a symbolic
-  link is now followed instead of being skipped.
+  link is now followed instead of being skipped (#73).
 - `devklean-bt doctor` lists the installed versions of `bittensor`,
   `bittensor-cli`, `async-substrate-interface` and pm2 next to the versions
   Devklean BT's rules were checked against, and marks a different major or
-  minor version. Nothing is executed to find them (`tools` in `--json`).
+  minor version. Nothing is executed to find them (`tools` in `--json`) (#73).
 
 ### Added
 
 - A documented validation run of Devklean BT against the real `bittensor`
   11.3.11 and `bittensor-cli` 9.23.2 tools, with its raw output, in
-  `docs/devklean-bt.md` and `docs/validation/2026-12-19/`.
+  `docs/devklean-bt.md` and `docs/validation/2026-12-19/` (#73).
 
 ## [1.3.0] - 2026-12-18
 
@@ -257,7 +259,8 @@ First public pre-release.
   per-target sizing.
 - **Packaging** — distributable via `pip`/`pipx`; MIT licensed.
 
-[Unreleased]: https://github.com/smurftyy/devklean/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/smurftyy/devklean/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/smurftyy/devklean/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/smurftyy/devklean/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/smurftyy/devklean/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/smurftyy/devklean/compare/v1.0.2...v1.1.0
