@@ -13,7 +13,7 @@ import pytest
 from bittensor_helpers import COLDKEY_BYTES, ENV_VARS, make_wallet, write
 from devklean.ecosystems.bittensor import wallet_check
 from devklean.ecosystems.bittensor.cli import run
-from devklean.ecosystems.bittensor.wallet_check import WARNING, check
+from devklean.ecosystems.bittensor.wallet_check import INCOMPLETE, WARNING, check
 
 posix_only = pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX mode bits")
 
@@ -45,6 +45,10 @@ def safe_wallet(home: Path, name: str = "default") -> Path:
 
 def codes(issues) -> set[tuple[str, str]]:
     return {(i.code, os.path.basename(i.path)) for i in issues if i.level == WARNING}
+
+
+def incomplete(issues) -> set[tuple[str, str]]:
+    return {(i.code, os.path.basename(i.path)) for i in issues if i.level == INCOMPLETE}
 
 
 def test_safe_wallet_has_no_warnings(home: Path) -> None:
@@ -113,13 +117,91 @@ def test_evm_keys_are_checked(home: Path) -> None:
 
 
 @posix_only
-def test_symlinked_key_is_not_followed(home: Path, tmp_path: Path) -> None:
+def test_symlinked_key_is_reported_not_followed(home: Path, tmp_path: Path) -> None:
     wallet = safe_wallet(home)
     outside = write(tmp_path / "elsewhere", b"plain")
     os.chmod(outside, 0o644)
     (wallet / "coldkey").unlink()
     os.symlink(outside, wallet / "coldkey")
-    assert codes(check(str(home), {})) == set()
+    issues = check(str(home), {})
+    assert codes(issues) == set()
+    assert ("symlink_not_followed", "coldkey") in incomplete(issues)
+
+
+@posix_only
+def test_symlinked_hotkey_is_reported(home: Path, tmp_path: Path) -> None:
+    wallet = safe_wallet(home)
+    outside = write(tmp_path / "hk", b"plain")
+    (wallet / "hotkeys" / "default").unlink()
+    os.symlink(outside, wallet / "hotkeys" / "default")
+    assert ("symlink_not_followed", "default") in incomplete(check(str(home), {}))
+
+
+@posix_only
+def test_symlinked_wallet_entry_is_reported(home: Path, tmp_path: Path) -> None:
+    safe_wallet(home)
+    elsewhere = make_wallet(tmp_path / "elsewhere", "linked")
+    os.symlink(elsewhere, home / ".bittensor" / "wallets" / "linked")
+    assert ("symlink_not_followed", "linked") in incomplete(check(str(home), {}))
+
+
+@posix_only
+def test_symlinked_wallets_root_is_followed(home: Path, tmp_path: Path) -> None:
+    real = tmp_path / "disk2" / "wallets"
+    wallet = make_wallet(real, "miner")
+    os.chmod(wallet / "coldkey", 0o644)
+    (home / ".bittensor").mkdir()
+    os.symlink(real, home / ".bittensor" / "wallets")
+    issues = check(str(home), {})
+    assert ("key_file_permissions", "coldkey") in codes(issues)
+    assert ("coldkey_unencrypted", "coldkey") in codes(issues)
+    assert any(i.code == "wallets_symlinked" for i in issues)
+
+
+def test_too_many_keys_makes_the_result_incomplete(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wallet = safe_wallet(home)
+    for name in ("a", "b", "c"):
+        write(wallet / "hotkeys" / name, "{}")
+        if not sys.platform.startswith("win"):
+            os.chmod(wallet / "hotkeys" / name, 0o600)
+    monkeypatch.setattr(wallet_check, "MAX_KEYS_PER_DIR", 2)
+    issues = check(str(home), {})
+    assert ("too_many_entries", "hotkeys") in incomplete(issues)
+    msg = next(i.message for i in issues if i.code == "too_many_entries")
+    assert "only the first 2" in msg
+
+
+def test_too_many_wallets_makes_the_result_incomplete(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    safe_wallet(home, "a")
+    safe_wallet(home, "b")
+    monkeypatch.setattr(wallet_check, "MAX_WALLETS", 1)
+    assert ("too_many_entries", "wallets") in incomplete(check(str(home), {}))
+
+
+def test_unreadable_key_directory_is_reported(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    wallet = safe_wallet(home)
+    real_listdir = os.listdir
+    blocked = str(wallet / "hotkeys")
+
+    def listdir(path: str) -> list[str]:
+        if os.fspath(path) == blocked:
+            raise PermissionError(path)
+        return real_listdir(path)
+
+    monkeypatch.setattr(wallet_check.os, "listdir", listdir)
+    assert ("unreadable", "hotkeys") in incomplete(check(str(home), {}))
+
+
+def test_unreadable_coldkey_is_reported(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    safe_wallet(home)
+    monkeypatch.setattr(wallet_check, "_is_encrypted", lambda path: None)
+    issues = check(str(home), {})
+    assert ("unreadable", "coldkey") in incomplete(issues)
+    assert "coldkey_unencrypted" not in {c for c, _ in codes(issues)}
 
 
 def test_wallets_inside_a_git_repo_are_flagged(home: Path) -> None:
@@ -174,7 +256,34 @@ def test_doctor_json(home: Path) -> None:
     assert run(["doctor", "--json"], home=str(home), out=out) == 1
     payload = json.loads(out.getvalue())
     assert payload["schema"] == "devklean-bt-doctor/1"
+    assert payload["status"] == "warnings"
     assert payload["warnings"] == 1
+    assert payload["incomplete"] == 0
+    assert set(payload["tools"]) == {
+        "bittensor",
+        "bittensor-cli",
+        "async-substrate-interface",
+        "pm2",
+    }
     issue = payload["issues"][0]
     assert set(issue) == {"level", "code", "path", "message", "fix"}
     assert issue["code"] == "coldkey_unencrypted"
+
+
+def test_doctor_exit_code_two_when_incomplete(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    safe_wallet(home)
+    monkeypatch.setattr(wallet_check, "_is_encrypted", lambda path: None)
+    out = io.StringIO()
+    assert run(["doctor"], home=str(home), out=out) == 2
+    assert "not a clean result" in out.getvalue()
+    out = io.StringIO()
+    assert run(["doctor", "--json"], home=str(home), out=out) == 2
+    assert json.loads(out.getvalue())["status"] == "incomplete"
+
+
+def test_doctor_text_lists_tool_versions(home: Path) -> None:
+    out = io.StringIO()
+    run(["doctor"], home=str(home), out=out)
+    text = out.getvalue()
+    assert "Tool versions" in text
+    assert "bittensor-cli" in text and "9.23.2" in text

@@ -4,7 +4,7 @@ Usage::
 
     devklean-bt scan [--root PATH ...] [--no-docker] [--json]
     devklean-bt clean [--root PATH ...] [--include GROUP ...] [--dry-run] [--yes] [--json]
-    devklean-bt doctor [--json]
+    devklean-bt doctor [--json]       # exit 0 ok, 1 warnings, 2 could not check everything
     devklean-bt rules [--json]
 
 ``scan`` only reads; it also asks the ``docker`` CLI for subtensor images and
@@ -33,7 +33,10 @@ from devklean.ecosystems.bittensor.detect import OPT_IN_GROUPS, discover, select
 from devklean.ecosystems.bittensor.docker import docker_findings
 from devklean.ecosystems.bittensor.guard import BittensorSafetyValidator
 from devklean.ecosystems.bittensor.locations import configured_wallet_paths, resolve
-from devklean.ecosystems.bittensor.wallet_check import WARNING, Issue
+from devklean.ecosystems.bittensor.tool_versions import VALIDATED as VALIDATED_TOOL_VERSIONS
+from devklean.ecosystems.bittensor.tool_versions import differs as tool_version_differs
+from devklean.ecosystems.bittensor.tool_versions import installed as installed_tool_versions
+from devklean.ecosystems.bittensor.wallet_check import INCOMPLETE, WARNING, Issue
 from devklean.ecosystems.bittensor.wallet_check import check as check_wallets
 from devklean.formatting import format_size
 from devklean.output.console import Console
@@ -337,32 +340,87 @@ def _clean_payload(
     }
 
 
-def doctor_report(home: str | None = None) -> dict[str, object]:
-    """The ``devklean-bt doctor --json`` payload (schema ``devklean-bt-doctor/1``)."""
+def _doctor_status(issues: Sequence[Issue]) -> str:
+    if any(i.level == WARNING for i in issues):
+        return "warnings"
+    if any(i.level == INCOMPLETE for i in issues):
+        return "incomplete"
+    return "ok"
+
+
+# Exit status of ``devklean-bt doctor`` for each result.
+DOCTOR_EXIT = {"ok": 0, "warnings": 1, "incomplete": 2}
+
+
+def doctor_report(
+    home: str | None = None,
+    *,
+    which: Callable[[str], str | None] | None = None,
+) -> dict[str, object]:
+    """The ``devklean-bt doctor --json`` payload (schema ``devklean-bt-doctor/1``).
+
+    ``status`` is ``ok`` (nothing found and everything checked), ``warnings``
+    (at least one problem) or ``incomplete`` (no problem found, but part of a
+    wallet could not be checked). ``tools`` lists the installed version of
+    each tool next to the version Devklean BT's rules were checked against.
+    """
     home = os.path.abspath(home or os.path.expanduser("~"))
     issues = check_wallets(home)
+    found = installed_tool_versions() if which is None else installed_tool_versions(which)
     return {
         "schema": DOCTOR_SCHEMA,
         "version": __version__,
         "home": home,
+        "status": _doctor_status(issues),
         "warnings": sum(1 for i in issues if i.level == WARNING),
+        "incomplete": sum(1 for i in issues if i.level == INCOMPLETE),
         "issues": [i.to_dict() for i in issues],
+        "tools": {
+            name: {"installed": found[name], "checked_against": checked}
+            for name, checked in VALIDATED_TOOL_VERSIONS.items()
+        },
     }
 
 
-def _render_doctor(issues: Sequence[Issue], home: str, console: Console) -> None:
+_DOCTOR_MARKERS = {WARNING: "!", INCOMPLETE: "?"}
+
+
+def _render_doctor(payload: dict[str, object], home: str, console: Console) -> None:
     console.plain(console.paint("Devklean BT doctor", "bold") + " - wallet safety")
-    warnings = [i for i in issues if i.level == WARNING]
+    issues = payload["issues"]
+    assert isinstance(issues, list)
     for issue in issues:
         console.plain("")
-        marker = "!" if issue.level == WARNING else "-"
-        console.plain(f"{marker} {issue.message}")
-        console.detail(f"    {_short(issue.path, home)}")
-        if issue.fix:
-            console.detail(f"    Fix: {issue.fix}")
+        marker = _DOCTOR_MARKERS.get(issue["level"], "-")
+        console.plain(f"{marker} {issue['message']}")
+        console.detail(f"    {_short(issue['path'], home)}")
+        if issue["fix"]:
+            console.detail(f"    Fix: {issue['fix']}")
+
+    tools = payload["tools"]
+    assert isinstance(tools, dict)
     console.plain("")
-    if warnings:
-        console.info(f"{len(warnings)} warning(s). devklean changed nothing.")
+    console.plain(console.paint("Tool versions", "bold") + " (installed / rules checked against)")
+    for name, row in tools.items():
+        found = row["installed"]
+        note = ""
+        if found is None:
+            found = "not found"
+        elif tool_version_differs(name, found):
+            note = "  (newer or older release: locations may have changed)"
+        console.plain(f"  {name:<26} {found:<12} {row['checked_against']}{note}")
+
+    console.plain("")
+    status = payload["status"]
+    if status == "warnings":
+        console.info(f"{payload['warnings']} warning(s). devklean changed nothing.")
+        if payload["incomplete"]:
+            console.info(f"{payload['incomplete']} item(s) could not be fully checked.")
+    elif status == "incomplete":
+        console.info(
+            f"No problems found, but {payload['incomplete']} item(s) could not be fully "
+            "checked, so this is not a clean result."
+        )
     else:
         console.info("No wallet problems found.")
 
@@ -372,8 +430,8 @@ def _run_doctor(args: argparse.Namespace, home: str, out: TextIO) -> int:
     if args.json:
         out.write(json.dumps(payload, indent=2) + "\n")
     else:
-        _render_doctor(check_wallets(home), home, Console(stream=out))
-    return 1 if payload["warnings"] else 0
+        _render_doctor(payload, home, Console(stream=out))
+    return DOCTOR_EXIT[str(payload["status"])]
 
 
 def _run_rules(args: argparse.Namespace, out: TextIO) -> int:

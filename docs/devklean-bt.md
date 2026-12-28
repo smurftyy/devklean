@@ -1,8 +1,11 @@
 # Devklean BT
 
-Devklean BT is the Bittensor layer of devklean. It finds the disk space that
-`btcli`, the `bittensor` SDK, miners and validators leave behind, and moves the
-safe parts to the OS trash. Wallets and keys are never touched.
+Devklean BT is the Bittensor layer of devklean: operational hygiene and safety
+tooling for developers who run subnet miners, validators or local chains. It
+finds the disk space that `btcli`, the `bittensor` SDK, miners and validators
+leave behind, moves the safe parts to the OS trash, and checks wallets for
+unsafe settings. Wallets and keys are never touched. It does not monitor
+subnets, score miners or deploy anything.
 
 It ships as a separate command, `devklean-bt`, installed with devklean:
 
@@ -176,8 +179,19 @@ from `wallet_path` in `btcli.json` (`BTCLI_CONFIG`), `config.yml`
 `doctor` reads the wallets under `~/.bittensor/wallets` and any configured
 `wallet_path`, and reports settings that put keys at risk. It changes nothing:
 each warning comes with a command for you to run. It never reads more of a key
-file than its first few bytes and never prints key contents. It exits with
-status 1 when it finds a warning, so it can gate a script.
+file than its first few bytes and never prints key contents.
+
+A result has one of three levels, and the command's exit status follows the
+most serious one, so it can gate a script:
+
+| Result | Exit status | Meaning |
+| --- | --- | --- |
+| `ok` | 0 | Every wallet was checked and nothing was found. |
+| `warnings` | 1 | At least one problem was found. |
+| `incomplete` | 2 | Nothing was found, but part of a wallet could not be checked, so this is not a clean result. |
+
+`--json` reports the result as `status`, with `warnings` and `incomplete`
+counts.
 
 | Check | Level | Why |
 | --- | --- | --- |
@@ -185,13 +199,78 @@ status 1 when it finds a warning, so it can gate a script.
 | `writable_by_others` | warning | A public key file or a wallet directory that other users can change, so a key could be swapped. Public key files may stay readable. Fix: `chmod 600` for a file, `chmod 700` for a directory. |
 | `coldkey_unencrypted` | warning | A coldkey stored without a password. Fix: re-create it from its mnemonic with `btcli wallet regen-coldkey` and set a password. |
 | `wallet_in_git_repo` | warning | The wallets directory is inside a Git working tree, where a commit could publish keys. |
+| `unreadable` | incomplete | A wallets directory, wallet, key directory or coldkey that could not be read. |
+| `symlink_not_followed` | incomplete | A wallet, coldkey or private key inside a wallet that is a symbolic link. Its target is not checked. |
+| `too_many_entries` | incomplete | A wallets directory with more than 500 wallets, or a `hotkeys/` or `evmkeys/` directory with more than 500 keys. Only the first 500, in name order, are checked. |
+| `wallets_symlinked` | info | The wallets directory itself is a symbolic link. It is followed and the wallets it points to are checked. |
 | `permissions_not_checked` | info | On Windows, POSIX mode bits do not describe access, so the permission checks are skipped. |
 | `disk_space` | info | Free space where a node keeps its chain data, against the roughly 128 GB a lite node needs. |
 
 Hotkeys are normally stored without a password, so only the coldkey is checked
 for encryption. A key file is treated as encrypted when it starts with
 `$NACL`, `$ANSIBLE_VAULT` or `gAAAAA`, the prefixes `btwallet` recognises.
-Symbolic links inside a wallet are not followed.
+
+### Tool versions
+
+The rules were written against specific releases (see [Sources](#sources)).
+`doctor` lists the installed version of each next to that release, and marks
+one whose major or minor version differs, because a newer release may have
+moved a file:
+
+| Tool | Rules checked against |
+| --- | --- |
+| `bittensor` | 11.3.11 |
+| `bittensor-cli` | 9.23.2 |
+| `async-substrate-interface` | 2.2.1 |
+| `pm2` | 7.1.4 |
+
+Nothing is run to find them. Python packages are looked up in devklean's own
+environment, then in the environment of the `btcli` on `PATH` (from the
+interpreter on its first line). pm2's version is read from the `package.json`
+beside the `pm2` script on `PATH`; `pm2 -v` is not run because pm2 7.1.4
+connects to, and if needed starts, its daemon before it prints the version.
+In `--json` the list is under `tools`.
+
+## Validation run
+
+On 2026-12-19 Devklean BT was run against a throwaway home directory on Linux
+(Python 3.13) set up with the real Bittensor tools. The raw output is in
+[`docs/validation/2026-12-19/`](validation/2026-12-19/).
+
+Made by the tools themselves:
+
+- `bittensor` 11.3.11 from PyPI: an unencrypted wallet `throwaway` with hotkey
+  `miner1` (`btcli wallet create --no-password`) and a password-encrypted
+  wallet `validator` (`Wallet.create_new_coldkey` with a password).
+- `bittensor-cli` 9.23.2 from PyPI (with `async-substrate-interface` 2.2.1):
+  `btcli wallet list` and `btcli subnets list --network finney`, which wrote
+  `~/.bittensor/debug.txt`, `config.yml`, `bittensor.db` and the
+  `~/.cache/async-substrate-interface` cache file.
+
+Placed by hand, with the names the tools' sources give, because the
+environment could not reach the Bittensor network, Hugging Face or a running
+pm2:
+
+- seven pm2-logrotate archives (`sn1-miner-out__<date>.log`, 2.6 MB each),
+  live logs `sn1-miner-out.log` and `sn1-miner-error.log`, `pm2.log` and
+  `dump.pm2` under `~/.pm2`;
+- a Hugging Face hub entry `models--example--tiny-model` (7.6 MB) with a
+  snapshot symlink to its blob.
+
+Steps and results:
+
+| Step | Result |
+| --- | --- |
+| `devklean-bt scan --no-docker` | 2 items safe to clean (41.5 KB), 8 opt-in (25.7 MB), 3 live pm2 logs reported, wallets, `config.yml` and `bittensor.db` protected |
+| `devklean-bt clean --dry-run --include model-caches --include pm2-logs` | would move 10 items (25.7 MB), nothing changed |
+| `devklean-bt clean --yes --include pm2-logs` | moved 9 items (18.1 MB) to the trash, recorded in `devklean history`; the Hugging Face entry stayed |
+| SHA-256 and mode of every wallet file, `config.yml`, `bittensor.db`, `dump.pm2` and the live pm2 logs, before and after | identical |
+| `devklean-bt doctor` | one warning, the unencrypted `throwaway` coldkey, with the `regen-coldkey` fix; the encrypted `validator` coldkey passed; exit status 1 |
+
+Not covered by this run: the SDK's runtime metadata cache and a synced node's
+chain data (both need network access to a chain), Docker images and volumes
+(checked separately against Docker 29.10.1), and a pm2 daemon writing its own
+logs.
 
 ## Sources
 

@@ -1,0 +1,15 @@
+$ devklean-bt clean --dry-run --include model-caches --include pm2-logs
+Devklean BT clean plan
+     40.0 KB  ~/.cache/async-substrate-interface  (async-substrate-interface cache)
+      1.5 KB  ~/.bittensor/debug.txt  (btcli debug log)
+      7.6 MB  ~/.cache/huggingface/hub/models--example--tiny-model  (Hugging Face model: example/tiny-model)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-12_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-13_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-14_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-15_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-16_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-17_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-18_00-00-00.log  (pm2 rotated log)
+  Total: ~25.7 MB
+✓ Would move 10 item(s) (~25.7 MB) to the trash.
+exit=0

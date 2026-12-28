@@ -183,8 +183,12 @@ def create_server(adapter: DevkleanAdapter, *, bittensor: bool = False) -> MCPSe
             Reports private key files that other users can read or change, public
             key files or wallet directories that other users can change, an
             unencrypted coldkey, wallets inside a Git repository, and free disk
-            space for a node. Key contents are never returned. Nothing is changed;
-            each warning carries a fix for the user to run.
+            space for a node. ``status`` is ``ok``, ``warnings`` or ``incomplete``;
+            ``incomplete`` means part of a wallet could not be checked, so it is
+            not a clean result. ``tools`` lists installed tool versions against
+            the versions the rules were checked against. Key contents are never
+            returned. Nothing is changed; each warning carries a fix for the user
+            to run.
             """
             return bittensor_doctor_report()
 

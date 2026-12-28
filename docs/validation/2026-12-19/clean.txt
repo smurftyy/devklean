@@ -1,0 +1,15 @@
+$ devklean-bt clean --yes --include pm2-logs
+Devklean BT clean plan
+     40.0 KB  ~/.cache/async-substrate-interface  (async-substrate-interface cache)
+      1.5 KB  ~/.bittensor/debug.txt  (btcli debug log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-12_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-13_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-14_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-15_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-16_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-17_00-00-00.log  (pm2 rotated log)
+      2.6 MB  ~/.pm2/logs/sn1-miner-out__2026-12-18_00-00-00.log  (pm2 rotated log)
+  Total: ~18.1 MB
+✓ Moved 9 item(s) (~18.1 MB) to the trash.
+Recover from your system trash; `devklean history` lists them.
+exit=0

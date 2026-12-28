@@ -1,0 +1,31 @@
+# mode, sha256 (first 16 hex), path; taken before and after the clean
+## before
+644 c657dc2bb564e971 .bittensor/bittensor.db
+644 ae78884b37b51e6f .bittensor/config.yml
+600 4d395921d90681b7 .bittensor/wallets/throwaway/coldkey
+600 ac5396ce689d77df .bittensor/wallets/throwaway/coldkeypub.txt
+600 7afeb252ec431d72 .bittensor/wallets/throwaway/hotkeys/miner1
+600 2b85082172cfef5d .bittensor/wallets/throwaway/hotkeys/miner1pub.txt
+600 4b402c6fadd8eee1 .bittensor/wallets/validator/coldkey
+600 c211a452e5006e65 .bittensor/wallets/validator/coldkeypub.txt
+600 8e8bef532026e84b .bittensor/wallets/validator/hotkeys/default
+600 e1ca66dc9c9bb493 .bittensor/wallets/validator/hotkeys/defaultpub.txt
+644 37517e5f3dc66819 .pm2/dump.pm2
+644 6e279dd339f4450a .pm2/logs/sn1-miner-error.log
+644 5f3b54ade3b276ad .pm2/logs/sn1-miner-out.log
+644 e3d0e347b1efbbb8 .pm2/pm2.log
+## after
+644 c657dc2bb564e971 .bittensor/bittensor.db
+644 ae78884b37b51e6f .bittensor/config.yml
+600 4d395921d90681b7 .bittensor/wallets/throwaway/coldkey
+600 ac5396ce689d77df .bittensor/wallets/throwaway/coldkeypub.txt
+600 7afeb252ec431d72 .bittensor/wallets/throwaway/hotkeys/miner1
+600 2b85082172cfef5d .bittensor/wallets/throwaway/hotkeys/miner1pub.txt
+600 4b402c6fadd8eee1 .bittensor/wallets/validator/coldkey
+600 c211a452e5006e65 .bittensor/wallets/validator/coldkeypub.txt
+600 8e8bef532026e84b .bittensor/wallets/validator/hotkeys/default
+600 e1ca66dc9c9bb493 .bittensor/wallets/validator/hotkeys/defaultpub.txt
+644 37517e5f3dc66819 .pm2/dump.pm2
+644 6e279dd339f4450a .pm2/logs/sn1-miner-error.log
+644 5f3b54ade3b276ad .pm2/logs/sn1-miner-out.log
+644 e3d0e347b1efbbb8 .pm2/pm2.log

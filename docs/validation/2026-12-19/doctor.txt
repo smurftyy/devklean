@@ -1,0 +1,18 @@
+$ devklean-bt doctor
+Devklean BT doctor - wallet safety
+
+! Coldkey of wallet 'throwaway' is not encrypted, so anyone who gets the file controls the wallet's funds.
+    ~/.bittensor/wallets/throwaway/coldkey
+    Fix: Re-create it from its mnemonic with a password: run `btcli wallet regen-coldkey` for wallet 'throwaway' and set a password when asked.
+
+- Only 63 GB free where node-subtensor keeps chain data; a lite node needs ~128 GB, so a local node would run out of space.
+    ~/.local/share
+
+Tool versions (installed / rules checked against)
+  bittensor                  11.3.11      11.3.11
+  bittensor-cli              not found    9.23.2
+  async-substrate-interface  not found    2.2.1
+  pm2                        not found    7.1.4
+
+• 1 warning(s). devklean changed nothing.
+exit=1
